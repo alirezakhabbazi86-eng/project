@@ -185,3 +185,31 @@ bool Repository::checkout(const string& branchName)
 
     return true;
 }
+bool Repository::deleteBranch(const string& name)
+{
+    if (!branchExists(name))
+    {
+        cout << "Branch does not exist!" << endl;
+        return false;
+    }
+
+    if (currentBranch == name)
+    {
+        cout << "Cannot delete the current branch!" << endl;
+        return false;
+    }
+
+    for (int i = 0; i < branches.size(); i++)
+    {
+        if (branches[i].getName() == name)
+        {
+            branches.erase(branches.begin() + i);
+
+            cout << "Branch deleted successfully!" << endl;
+
+            return true;
+        }
+    }
+
+    return false;
+}

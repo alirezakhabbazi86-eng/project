@@ -12,14 +12,17 @@ int main()
     repo.createBranch("main");
     repo.createBranch("dev");
 
-    cout << "\n--- Test 1: Switch branch ---" << endl;
-    repo.checkout("dev");
+    cout << "\n--- Test 1: Delete current branch ---" << endl;
+    repo.deleteBranch("main");
 
-    cout << "\n--- Test 2: Same branch ---" << endl;
-    repo.checkout("dev");
+    cout << "\n--- Test 2: Delete other branch ---" << endl;
+    repo.deleteBranch("dev");
 
-    cout << "\n--- Test 3: Nonexistent branch ---" << endl;
-    repo.checkout("student");
+    cout << "\n--- Test 3: Delete nonexistent branch ---" << endl;
+    repo.deleteBranch("student");
+
+    cout << "\n--- Branch list ---" << endl;
+    repo.listBranches();
 
     return 0;
 }

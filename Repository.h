@@ -34,6 +34,7 @@ public:
    bool setCurrentBranch(const string& name);
    string getCurrentBranch() const;
    bool checkout(const string& branchName);
+   bool deleteBranch(const string& name);
 };
 
 #endif
