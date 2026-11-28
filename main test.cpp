@@ -9,10 +9,15 @@ int main()
 
     repo.init();
 
-    repo.createCommit("First commit", "Ali", "2026-11-27");
+    repo.createBranch("main");
 
-    cout << "Commit count: "
-         << repo.getCommitCount() << endl;
+    cout << "Current branch: "
+         << repo.getCurrentBranch() << endl;
+
+    repo.createBranch("dev");
+
+    cout << "Current branch after creating dev: "
+         << repo.getCurrentBranch() << endl;
 
     return 0;
 }

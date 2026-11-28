@@ -108,6 +108,10 @@ void Repository::createBranch(const string& name)
     Branch branch(name, commitId);
 
     branches.push_back(branch);
+    if (currentBranch.empty())
+{
+    currentBranch = name;
+}
 
     cout << "Branch created successfully!" << endl;
 }
