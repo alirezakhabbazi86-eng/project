@@ -35,6 +35,7 @@ public:
    string getCurrentBranch() const;
    bool checkout(const string& branchName);
    bool deleteBranch(const string& name);
+   bool isAncestor(int ancestorId, int commitId) const;
 };
 
 #endif

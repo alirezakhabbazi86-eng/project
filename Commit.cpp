@@ -1,13 +1,12 @@
 
 #include "Commit.h"
 
-Commit::Commit(int id, int parentId,
-               const string& message,
-               const string& author,
-               const string& timestamp)
+Commit::Commit(int id, int parentId, int secondParentId,const string& message,const string& author,const string& timestamp)
 {
     this->id = id;
     this->parentId = parentId;
+    this->secondParentId = secondParentId;
+
     this->message = message;
     this->author = author;
     this->timestamp = timestamp;
@@ -21,6 +20,10 @@ int Commit::getId() const
 int Commit::getParentId() const
 {
     return parentId;
+}
+int Commit::getSecondParentId() const
+{
+    return secondParentId;
 }
 
 string Commit::getMessage() const

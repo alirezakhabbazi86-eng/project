@@ -33,11 +33,15 @@ int Repository::generateCommitId()
 {
     return nextCommitId++;
 }
-Commit Repository::createCommit(int parentId, const string& message, const string& author, const string& timestamp)
+Commit Repository::createCommit(int parentId,
+                                const string& message,
+                                const string& author,
+                                const string& timestamp)
 {
     int id = generateCommitId();
 
-    Commit commit(id, parentId, message, author, timestamp);
+    Commit commit(id, parentId, -1,
+                  message, author, timestamp);
 
     commits.push_back(commit);
 
@@ -50,12 +54,25 @@ Commit Repository::createCommit(int parentId, const string& message, const strin
 
     return commit;
 }
-Commit Repository::createCommit(const string& message, const string& author,const string& timestamp)
-{if (currentBranch.empty())
+const Commit* Repository::getLastCommit() const
 {
-    cout << "No current branch selected!" << endl;
-    return Commit(-1, -1, "", "", "");
+    if (commits.empty())
+    {
+        return nullptr;
+    }
+
+    return &commits.back();
 }
+Commit Repository::createCommit(const string& message,
+                                const string& author,
+                                const string& timestamp)
+{
+    if (currentBranch.empty())
+    {
+        cout << "No current branch selected!" << endl;
+        return Commit(-1, -1, -1, "", "", "");
+    }
+
     int parentId = -1;
 
     Branch* branch = getBranchByName(currentBranch);
@@ -66,27 +83,6 @@ Commit Repository::createCommit(const string& message, const string& author,cons
     }
 
     return createCommit(parentId, message, author, timestamp);
-}
-const Commit* Repository::getCommitById(int id) const
-{
-    for (const Commit& commit : commits)
-    {
-        if (commit.getId() == id)
-        {
-            return &commit;
-        }
-    }
-
-    return nullptr;
-}
-const Commit* Repository::getLastCommit() const
-{
-    if (commits.empty())
-    {
-        return nullptr;
-    }
-
-    return &commits.back();
 }
 void Repository::createBranch(const string& name)
 {
@@ -199,6 +195,23 @@ bool Repository::deleteBranch(const string& name)
         return false;
     }
 
+    Branch* targetBranch = getBranchByName(name);
+    Branch* current = getBranchByName(currentBranch);
+
+    if (targetBranch == nullptr || current == nullptr)
+    {
+        return false;
+    }
+
+    int targetCommitId = targetBranch->getCommitId();
+    int currentCommitId = current->getCommitId();
+
+    if (!isAncestor(targetCommitId, currentCommitId))
+    {
+        cout << "Cannot delete branch: unmerged commits exist!" << endl;
+        return false;
+    }
+
     for (int i = 0; i < branches.size(); i++)
     {
         if (branches[i].getName() == name)
@@ -206,10 +219,49 @@ bool Repository::deleteBranch(const string& name)
             branches.erase(branches.begin() + i);
 
             cout << "Branch deleted successfully!" << endl;
-
             return true;
         }
     }
 
     return false;
+}
+bool Repository::isAncestor(int ancestorId, int commitId) const
+{
+    if (ancestorId == -1 || commitId == -1)
+    {
+        return false;
+    }
+
+    int tempId = commitId;
+
+    while (tempId != -1)
+    {
+        if (tempId == ancestorId)
+        {
+            return true;
+        }
+
+        const Commit* commit = getCommitById(tempId);
+
+        if (commit == nullptr)
+        {
+            return false;
+        }
+
+        tempId = commit->getParentId();
+    }
+
+    return false;
+}
+const Commit* Repository::getCommitById(int id) const
+{
+    for (const Commit& commit : commits)
+    {
+        if (commit.getId() == id)
+        {
+            return &commit;
+        }
+    }
+
+    return nullptr;
 }

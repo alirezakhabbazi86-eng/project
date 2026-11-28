@@ -15,16 +15,14 @@ private:
     string message;
     string author;
     string timestamp;
+    int secondParentId;
 
 public:
-    Commit(int id, int parentId,
-           const string& message,
-           const string& author,
-           const string& timestamp);
+   Commit(int id, int parentId, int secondParentId,const string& message,const string& author,const string& timestamp);
 
     int getId() const;
     int getParentId() const;
-
+    int getSecondParentId() const;
     string getMessage() const;
     string getAuthor() const;
     string getTimestamp() const;
