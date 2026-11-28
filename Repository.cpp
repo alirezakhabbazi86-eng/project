@@ -173,6 +173,11 @@ bool Repository::checkout(const string& branchName)
         cout << "Branch does not exist!" << endl;
         return false;
     }
+    if (currentBranch == branchName)
+    {
+    cout << "Already on branch '" << branchName << "'" << endl;
+    return true;
+    }
 
     currentBranch = branchName;
 

@@ -12,18 +12,14 @@ int main()
     repo.createBranch("main");
     repo.createBranch("dev");
 
-    cout << "Current branch: "
-         << repo.getCurrentBranch() << endl;
-
+    cout << "\n--- Test 1: Switch branch ---" << endl;
     repo.checkout("dev");
 
-    cout << "Current branch: "
-         << repo.getCurrentBranch() << endl;
+    cout << "\n--- Test 2: Same branch ---" << endl;
+    repo.checkout("dev");
 
-    repo.checkout("main");
-
-    cout << "Current branch: "
-         << repo.getCurrentBranch() << endl;
+    cout << "\n--- Test 3: Nonexistent branch ---" << endl;
+    repo.checkout("student");
 
     return 0;
 }
