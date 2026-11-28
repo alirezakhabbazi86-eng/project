@@ -33,6 +33,7 @@ public:
        Branch* getBranchByName(const string& name);
    bool setCurrentBranch(const string& name);
    string getCurrentBranch() const;
+   bool checkout(const string& branchName);
 };
 
 #endif

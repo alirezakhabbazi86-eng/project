@@ -166,3 +166,17 @@ string Repository::getCurrentBranch() const
 {
     return currentBranch;
 }
+bool Repository::checkout(const string& branchName)
+{
+    if (!branchExists(branchName))
+    {
+        cout << "Branch does not exist!" << endl;
+        return false;
+    }
+
+    currentBranch = branchName;
+
+    cout << "Switched to branch '" << branchName << "'" << endl;
+
+    return true;
+}

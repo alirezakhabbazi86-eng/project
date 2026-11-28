@@ -10,13 +10,19 @@ int main()
     repo.init();
 
     repo.createBranch("main");
+    repo.createBranch("dev");
 
     cout << "Current branch: "
          << repo.getCurrentBranch() << endl;
 
-    repo.createBranch("dev");
+    repo.checkout("dev");
 
-    cout << "Current branch after creating dev: "
+    cout << "Current branch: "
+         << repo.getCurrentBranch() << endl;
+
+    repo.checkout("main");
+
+    cout << "Current branch: "
          << repo.getCurrentBranch() << endl;
 
     return 0;
