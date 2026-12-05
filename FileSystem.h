@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "Directory.h"
+#include "StagingArea.h"
 
 // بررسی معتبر بودن نام فایل یا پوشه
 bool isValidName(const std::string& name);
@@ -61,6 +62,10 @@ public:
 
     // حذف فایل
     void removeFile(const std::string& name);
+    
+    void gitAdd(const std::string& name, StagingArea& stagingArea);
+
+    void gitReset(const std::string& name, StagingArea& stagingArea);
 };
 
 #endif

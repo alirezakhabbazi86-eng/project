@@ -1,0 +1,32 @@
+
+#ifndef STAGINGAREA_H
+#define STAGINGAREA_H
+
+#include <string>
+#include <vector>
+#include "File.h"
+
+struct StagedFile
+{
+    std::string path;
+    File file;
+
+    StagedFile(const std::string& filePath, const File& sourceFile);
+};
+
+class StagingArea
+{
+private:
+    std::vector<StagedFile> stagedFiles;
+
+public:
+    void addFile(const std::string& path, const File& file);
+
+    void removeFile(const std::string& path);
+
+    const std::vector<StagedFile>& getStagedFiles() const;
+
+    void clear();
+};
+
+#endif
