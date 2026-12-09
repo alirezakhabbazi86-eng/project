@@ -354,34 +354,29 @@ void FileSystem::gitReset(
     const std::vector<StagedFile>& lastSnapshot)
 {
     if (!isValidName(name))
-    {
         throw std::runtime_error("Invalid file name.");
-    }
 
     std::string path = pwd();
 
     if (path != "/")
-    {
         path += "/";
-    }
 
     path += name;
 
-    // ابتدا فایل را از وضعیت Stage خارج می‌کنیم
+    // حذف نسخه فعلی از Staging
     stagingArea.resetFile(path);
 
-    // اگر فایل در آخرین کامیت وجود داشته باشد،
-    // نسخه قبلی آن را دوباره به Staging برمی‌گردانیم
-    for (const StagedFile& staged : lastSnapshot)
+    // بازگرداندن نسخه آخرین کامیت
+    for (const StagedFile& previous : lastSnapshot)
     {
-        if (staged.path == path)
+        if (previous.path == path)
         {
-            stagingArea.addFile(staged.path, staged.file);
+            stagingArea.addFile(previous.path, previous.file);
             return;
         }
     }
 
-    // اگر فایل در آخرین کامیت نبوده،
+    // اگر فایل در آخرین کامیت وجود نداشته،
     // از Staging حذف می‌شود.
 }
 

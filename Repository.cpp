@@ -135,15 +135,34 @@ Commit Repository::createCommit(
     {
         throw runtime_error("Repository is not initialized!");
     }
+Branch* branch = getBranchByName(currentBranch);
 
-    Branch* branch = getBranchByName(currentBranch);
+if (branch == nullptr)
+{
+    throw runtime_error("Current branch does not exist!");
+}
+
+int parentId = branch->getCommitId();
+
+if (parentId != -1)
+{
+    const Commit* parentCommit = getCommitById(parentId);
+
+    if (parentCommit != nullptr &&
+        stagingArea.getStagedFiles() == parentCommit->getSnapshot() &&
+        stagingArea.getDeletedPaths().empty())
+    {
+        throw runtime_error("Nothing to commit!");
+    }
+}
+    Branch* Branch = getBranchByName(currentBranch);
 
     if (branch == nullptr)
     {
         throw runtime_error("Current branch does not exist!");
     }
 
-    int parentId = branch->getCommitId();
+    int parentid = branch->getCommitId();
 
     return createCommit(
         parentId,
