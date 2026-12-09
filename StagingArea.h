@@ -38,6 +38,7 @@ public:
     void setFiles(const std::vector<StagedFile>& files);
 
     void clear();
+    void resetFile(const std::string& path);
 };
 
 #endif

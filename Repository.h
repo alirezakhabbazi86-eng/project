@@ -68,7 +68,7 @@ Commit createCommit(const string& message,
     // UserConfig
     UserConfig& getUserConfig();
     const UserConfig& getUserConfig() const;
-
+void resetFile(const std::string& path);
     // StagingArea
     StagingArea& getStagingArea();
     const StagingArea& getStagingArea() const;

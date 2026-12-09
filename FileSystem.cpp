@@ -224,14 +224,14 @@ void FileSystem::removeFile(
 }
 
 // اضافه کردن یک فایل به Staging
+
 void FileSystem::gitAdd(
     const std::string& name,
-    StagingArea& stagingArea)
+    StagingArea& stagingArea,
+    const std::vector<StagedFile>& lastSnapshot)
 {
-    File* file = getCurrentDirectory()->findFile(name);
-
-    if (file == nullptr)
-        throw std::runtime_error("File does not exist.");
+    if (!isValidName(name))
+        throw std::runtime_error("Invalid file name.");
 
     std::string path = pwd();
 
@@ -240,10 +240,30 @@ void FileSystem::gitAdd(
 
     path += name;
 
-    stagingArea.addFile(path, *file);
+    File* file = getCurrentDirectory()->findFile(name);
+
+    if (file != nullptr)
+    {
+        stagingArea.addFile(path, *file);
+        return;
+    }
+
+    // اگر فایل در آخرین کامیت وجود داشته،
+    // حذف آن را در Staging ثبت می‌کنیم.
+    for (const StagedFile& previous : lastSnapshot)
+    {
+        if (previous.path == path)
+        {
+            stagingArea.markDeleted(path);
+            return;
+        }
+    }
+
 }
 
+
 // اضافه کردن تمام فایل‌های پوشه فعلی و زیرپوشه‌ها
+
 
 void FileSystem::gitAddAll(
     StagingArea& stagingArea,
@@ -265,7 +285,7 @@ void FileSystem::gitAddAll(
 
             path += file.getName();
 
-            currentFiles.push_back(StagedFile(path, file));
+            currentFiles.emplace_back(path, file);
         }
 
         for (Directory& subDirectory :
@@ -282,23 +302,30 @@ void FileSystem::gitAddAll(
         }
     };
 
-    collectFiles(collectFiles, getCurrentDirectory(), pwd());
+    const std::string currentDirectoryPath = pwd();
 
-    // اضافه کردن فایل‌های موجود و تغییرکرده
+    collectFiles(
+        collectFiles,
+        getCurrentDirectory(),
+        currentDirectoryPath
+    );
+
+    // اضافه کردن فایل‌های موجود در پوشه فعلی و زیرپوشه‌ها
     for (const StagedFile& current : currentFiles)
     {
         stagingArea.addFile(current.path, current.file);
     }
 
-    // شناسایی فایل‌هایی که در Snapshot قبلی بودند
-    // اما اکنون در محیط کاری وجود ندارند
+    // بررسی فایل‌های حذف‌شده در محدوده فعلی
+    std::string prefix = currentDirectoryPath;
+
+    if (prefix != "/")
+        prefix += "/";
+
     for (const StagedFile& previous : lastSnapshot)
     {
-        if (previous.path.find(pwd() == "/" ? "/" : pwd() + "/") != 0 &&
-            pwd() != "/")
-        {
+        if (previous.path.find(prefix) != 0)
             continue;
-        }
 
         bool exists = false;
 
@@ -358,11 +385,3 @@ void FileSystem::gitReset(
     // از Staging حذف می‌شود.
 }
 
-
-// بازگرداندن تمام Staging به آخرین کامیت
-void FileSystem::gitResetAll(
-    StagingArea& stagingArea,
-    const std::vector<StagedFile>& lastSnapshot)
-{
-    stagingArea.setFiles(lastSnapshot);
-}
