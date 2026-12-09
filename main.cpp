@@ -1,15 +1,17 @@
 #include <iostream>
-#include "UserCofing.h"
+#include "UserConfig.h"
+using namespace std;
+
 
 int main()
 {
     UserConfig user;
 
-    user.setUserName("melika");
-    user.setUserEmail("melika@gmail.com");
+    user.setUserName("");
+    user.setUserEmail("");
 
-    std::cout << user.getUserName() << std::endl;
-    std::cout << user.getUserEmail() << std::endl;
+    cout << user.getUserName() << endl;
+    cout << user.getUserEmail() << endl;
 
     return 0;
 }

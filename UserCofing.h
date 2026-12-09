@@ -1,21 +1,23 @@
+
 #ifndef USERCONFIG_H
 #define USERCONFIG_H
 
 #include <string>
 
-class UserConfig 
+class UserConfig
 {
-    private:
-    std :: string userName;
-    std :: string userEmail;
+private:
+    std::string userName;
+    std::string userEmail;
 
-    public:
+public:
     UserConfig();
 
-    void setUserName(const std :: string& name);
-    void setUserEmail(const std :: string& email);
-    
-    std :: string getUserName() const;
-    std :: string getUserEmail() const;
+    void setUserName(const std::string& name);
+    void setUserEmail(const std::string& email);
+
+    std::string getUserName() const;
+    std::string getUserEmail() const;
 };
-#endif 
+
+#endif

@@ -1,39 +1,18 @@
-#include <iostream>
-#include "Repository.h"
 
-using namespace std;
+#include <iostream>
+#include "ConfigCommand.h"
 
 int main()
 {
     Repository repo;
-    repo.init();
 
-    cout << "\n--- Test 1: Create branches ---" << endl;
+CONFIGCOMMAND configCommand(repo);
 
-    repo.createBranch("main");
-    repo.createBranch("dev");
+configCommand.execute("user.name", "Ali");
+configCommand.execute("user.email", "ali@gmail.com");
 
-    cout << "\n--- Test 2: Create commit ---" << endl;
-
-    repo.createCommit("First commit", "Ali", "2026");
-
-    cout << "\n--- Test 3: Checkout dev ---" << endl;
-
-    repo.checkout("dev");
-
-    repo.createCommit("Dev commit", "Ali", "2026");
-
-    cout << "\n--- Test 4: Checkout main ---" << endl;
-
-    repo.checkout("main");
-
-    cout << "\n--- Test 5: Delete current branch ---" << endl;
-
-    repo.deleteBranch("main");
-
-    cout << "\n--- Test 6: List branches ---" << endl;
-
-    repo.listBranches();
+cout << repo.getUserConfig().getUserName() << endl;
+cout << repo.getUserConfig().getUserEmail() << endl;
 
     return 0;
 }

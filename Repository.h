@@ -3,39 +3,76 @@
 #define REPOSITORY_H
 
 #include <vector>
+#include <string>
+
 #include "Commit.h"
 #include "Branch.h"
+#include "UserConfig.h"
+#include "StagingArea.h"
+
 using namespace std;
 
 class Repository
 {
 private:
     bool initialized;
+
     vector<Commit> commits;
     int nextCommitId;
-    vector<Branch>branches;
-    bool branchExists(const string& name) const;
+
+    vector<Branch> branches;
     string currentBranch;
+
+    UserConfig userConfig;
+    StagingArea stagingArea;
+
+    bool branchExists(const string& name) const;
 
 public:
     Repository();
+
+    // Repository
     void init();
     bool isInitialized() const;
+
+    // Commit
     void addCommit(const Commit& commit);
     int getCommitCount() const;
     int generateCommitId();
-    Commit createCommit(int parentId, const string& message,const string& author,const string& timestamp);
-    Commit createCommit(const string& message,const string& author,const string& timestamp);
+
+    Commit createCommit(int parentId,
+                        const string& message,
+                        const string& author,
+                        const string& timestamp);
+
+    Commit createCommit(const string& message,
+                        const string& author,
+                        const string& timestamp);
+
     const Commit* getCommitById(int id) const;
     const Commit* getLastCommit() const;
-   void createBranch(const string& name);
-   void listBranches() const;
-       Branch* getBranchByName(const string& name);
-   bool setCurrentBranch(const string& name);
-   string getCurrentBranch() const;
-   bool checkout(const string& branchName);
-   bool deleteBranch(const string& name);
-   bool isAncestor(int ancestorId, int commitId) const;
+
+    // Branch
+    void createBranch(const string& name);
+    void listBranches() const;
+
+    Branch* getBranchByName(const string& name);
+
+    bool setCurrentBranch(const string& name);
+    string getCurrentBranch() const;
+
+    bool checkout(const string& branchName);
+    bool deleteBranch(const string& name);
+
+    bool isAncestor(int ancestorId, int commitId) const;
+
+    // UserConfig
+    UserConfig& getUserConfig();
+    const UserConfig& getUserConfig() const;
+
+    // StagingArea
+    StagingArea& getStagingArea();
+    const StagingArea& getStagingArea() const;
 };
 
 #endif

@@ -1,7 +1,13 @@
 
 #include "Commit.h"
 
-Commit::Commit(int id, int parentId, int secondParentId,const string& message,const string& author,const string& timestamp)
+Commit::Commit(int id,
+               int parentId,
+               int secondParentId,
+               const string& message,
+               const string& author,
+               const string& timestamp,
+               const vector<StagedFile>& snapshot)
 {
     this->id = id;
     this->parentId = parentId;
@@ -10,6 +16,8 @@ Commit::Commit(int id, int parentId, int secondParentId,const string& message,co
     this->message = message;
     this->author = author;
     this->timestamp = timestamp;
+
+    this->snapshot = snapshot;
 }
 
 int Commit::getId() const
@@ -21,6 +29,7 @@ int Commit::getParentId() const
 {
     return parentId;
 }
+
 int Commit::getSecondParentId() const
 {
     return secondParentId;
@@ -39,4 +48,9 @@ string Commit::getAuthor() const
 string Commit::getTimestamp() const
 {
     return timestamp;
+}
+
+const vector<StagedFile>& Commit::getSnapshot() const
+{
+    return snapshot;
 }

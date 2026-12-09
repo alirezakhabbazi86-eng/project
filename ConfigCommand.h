@@ -1,19 +1,20 @@
-#ifndef CONFIGCOMMAND_H
-#define COFINGCOMMAND_H
 
-#include <string> 
-#include "UserCofing.h"
+#ifndef CONFIGCOMMAND_H
+#define CONFIGCOMMAND_H
+
+#include <string>
+#include "UserConfig.h"
 
 class CONFIGCOMMAND
 {
-    private:
-    UserConfig& userConfig;
+private:
+    UserConfig& config;
 
-    public:
-    int ConfigeCommand(UserConfig& config);
-     
-    void execute (const std::string& key,
-    const std::string& value);
+public:
+    explicit CONFIGCOMMAND(UserConfig& userConfig);
+
+    void execute(const std::string& key,
+                 const std::string& value);
 };
 
 #endif
