@@ -40,11 +40,6 @@ public:
     int getCommitCount() const;
     int generateCommitId();
 
-    Commit createCommit(int parentId,
-                        const string& message,
-                        const string& author,
-                        const string& timestamp);
-
     Commit createCommit(const string& message,
                         const string& author,
                         const string& timestamp);

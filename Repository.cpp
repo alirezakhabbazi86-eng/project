@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <algorithm>
 
+// Constructor
 Repository::Repository()
 {
     initialized = false;
@@ -12,6 +13,7 @@ Repository::Repository()
     currentBranch = "";
 }
 
+// Initialize Repository
 void Repository::init()
 {
     if (initialized)
@@ -32,6 +34,11 @@ bool Repository::isInitialized() const
 // Commit functions
 void Repository::addCommit(const Commit& commit)
 {
+    if (getCommitById(commit.getId()) != nullptr)
+    {
+        throw runtime_error("Commit ID already exists!");
+    }
+
     commits.push_back(commit);
 
     if (commit.getId() >= nextCommitId)
@@ -50,6 +57,7 @@ int Repository::generateCommitId()
     return nextCommitId++;
 }
 
+// Create Commit with parent ID
 Commit Repository::createCommit(
     int parentId,
     const string& message,
@@ -76,65 +84,25 @@ Commit Repository::createCommit(
         throw runtime_error("No current branch selected!");
     }
 
-    int id = generateCommitId();
-
-    // Save a complete copy of the staging area
-    Commit commit(
-        id,
-        parentId,
-        -1,
-        message,
-        author,
-        timestamp,
-        stagingArea.getStagedFiles()
-    );
-
-    commits.push_back(commit);
+    if (parentId != -1 && getCommitById(parentId) == nullptr)
+    {
+        throw runtime_error("Parent commit does not exist!");
+    }
 
     Branch* branch = getBranchByName(currentBranch);
 
-    if (branch != nullptr)
+    if (branch == nullptr)
     {
-        branch->setCommitId(id);
+        throw runtime_error("Current branch does not exist!");
     }
 
-    return commit;
-}
-
-Commit Repository::createCommit(
-    int parentId,
-    const string& message,
-    const string& author,
-    const string& timestamp)
-{
-    if (!initialized)
-    {
-        throw runtime_error("Repository is not initialized!");
-    }
-
-    if (message.empty())
-    {
-        throw invalid_argument("Commit message cannot be empty!");
-    }
-
-    if (author.empty())
-    {
-        throw invalid_argument("Author cannot be empty!");
-    }
-
-    if (currentBranch.empty())
-    {
-        throw runtime_error("No current branch selected!");
-    }
-
-    // ساخت شناسه Commit
     int id = generateCommitId();
 
-    // گرفتن Snapshot کامل
+    // Save the complete staged snapshot
     vector<StagedFile> snapshot =
         stagingArea.getStagedFiles();
 
-    // ساخت Commit
+    // Create Commit
     Commit commit(
         id,
         parentId,
@@ -145,22 +113,47 @@ Commit Repository::createCommit(
         snapshot
     );
 
-    // ذخیره Commit
+    // Store Commit
     commits.push_back(commit);
 
-    // به‌روزرسانی Branch
-    Branch* branch = getBranchByName(currentBranch);
+    // Update current branch
+    branch->setCommitId(id);
 
-    if (branch != nullptr)
-    {
-        branch->setCommitId(id);
-    }
-
-    // حفظ Snapshot در Staging
+    // Keep the committed snapshot in staging
     stagingArea.setFiles(snapshot);
 
     return commit;
 }
+
+// Create Commit using current branch's last commit
+Commit Repository::createCommit(
+    const string& message,
+    const string& author,
+    const string& timestamp)
+{
+    if (!initialized)
+    {
+        throw runtime_error("Repository is not initialized!");
+    }
+
+    Branch* branch = getBranchByName(currentBranch);
+
+    if (branch == nullptr)
+    {
+        throw runtime_error("Current branch does not exist!");
+    }
+
+    int parentId = branch->getCommitId();
+
+    return createCommit(
+        parentId,
+        message,
+        author,
+        timestamp
+    );
+}
+
+// Get last created commit
 const Commit* Repository::getLastCommit() const
 {
     if (commits.empty())
@@ -171,6 +164,7 @@ const Commit* Repository::getLastCommit() const
     return &commits.back();
 }
 
+// Find Commit by ID
 const Commit* Repository::getCommitById(int id) const
 {
     if (id < 0)
@@ -216,18 +210,17 @@ Branch* Repository::getBranchByName(const string& name)
     return nullptr;
 }
 
+// Create Branch
 void Repository::createBranch(const string& name)
 {
     if (name.empty())
     {
-        cout << "Branch name cannot be empty!" << endl;
-        return;
+        throw invalid_argument("Branch name cannot be empty!");
     }
 
     if (branchExists(name))
     {
-        cout << "Branch already exists!" << endl;
-        return;
+        throw runtime_error("Branch already exists!");
     }
 
     int commitId = -1;
@@ -251,6 +244,7 @@ void Repository::createBranch(const string& name)
     cout << "Branch created successfully!" << endl;
 }
 
+// List Branches
 void Repository::listBranches() const
 {
     cout << "Branches:" << endl;
@@ -273,6 +267,7 @@ void Repository::listBranches() const
     }
 }
 
+// Set Current Branch
 bool Repository::setCurrentBranch(const string& name)
 {
     if (!branchExists(name))
@@ -285,17 +280,24 @@ bool Repository::setCurrentBranch(const string& name)
     return true;
 }
 
+// Get Current Branch
 string Repository::getCurrentBranch() const
 {
     return currentBranch;
 }
 
+// Checkout Branch
 bool Repository::checkout(const string& branchName)
 {
     if (branchName.empty())
     {
         cout << "Branch name cannot be empty!" << endl;
         return false;
+    }
+
+    if (!initialized)
+    {
+        throw runtime_error("Repository is not initialized!");
     }
 
     Branch* branch = getBranchByName(branchName);
@@ -310,25 +312,24 @@ bool Repository::checkout(const string& branchName)
     {
         cout << "Already on branch '"
              << branchName << "'" << endl;
+
         return true;
     }
 
-    // تغییر شاخه فعلی
+    // Change current branch
     currentBranch = branchName;
 
-    // پیدا کردن آخرین Commit شاخه
+    // Get the last commit of the selected branch
     int commitId = branch->getCommitId();
 
     const Commit* commit = getCommitById(commitId);
 
     if (commit != nullptr)
     {
-        // بازیابی Snapshot در StagingArea
         stagingArea.setFiles(commit->getSnapshot());
     }
     else
     {
-        // شاخه بدون Commit
         stagingArea.clear();
     }
 
@@ -338,6 +339,7 @@ bool Repository::checkout(const string& branchName)
     return true;
 }
 
+// Delete Branch
 bool Repository::deleteBranch(const string& name)
 {
     if (!branchExists(name))
@@ -387,7 +389,7 @@ bool Repository::deleteBranch(const string& name)
     return false;
 }
 
-// Check commit ancestry
+// Check Commit Ancestry
 bool Repository::isAncestor(
     int ancestorId,
     int commitId) const
@@ -412,8 +414,10 @@ bool Repository::isAncestor(
         int currentId = pending.back();
         pending.pop_back();
 
-        if (find(visited.begin(), visited.end(), currentId)
-            != visited.end())
+        if (find(
+                visited.begin(),
+                visited.end(),
+                currentId) != visited.end())
         {
             continue;
         }

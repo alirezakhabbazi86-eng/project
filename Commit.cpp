@@ -4,20 +4,18 @@
 Commit::Commit(int id,
                int parentId,
                int secondParentId,
-               const string& message,
-               const string& author,
-               const string& timestamp,
-               const vector<StagedFile>& snapshot)
+               const std::string& message,
+               const std::string& author,
+               const std::string& timestamp,
+               const std::vector<StagedFile>& snapshot)
+    : id(id),
+      parentId(parentId),
+      secondParentId(secondParentId),
+      message(message),
+      author(author),
+      timestamp(timestamp),
+      snapshot(snapshot)
 {
-    this->id = id;
-    this->parentId = parentId;
-    this->secondParentId = secondParentId;
-
-    this->message = message;
-    this->author = author;
-    this->timestamp = timestamp;
-
-    this->snapshot = snapshot;
 }
 
 int Commit::getId() const
@@ -35,22 +33,22 @@ int Commit::getSecondParentId() const
     return secondParentId;
 }
 
-string Commit::getMessage() const
+std::string Commit::getMessage() const
 {
     return message;
 }
 
-string Commit::getAuthor() const
+std::string Commit::getAuthor() const
 {
     return author;
 }
 
-string Commit::getTimestamp() const
+std::string Commit::getTimestamp() const
 {
     return timestamp;
 }
 
-const vector<StagedFile>& Commit::getSnapshot() const
+const std::vector<StagedFile>& Commit::getSnapshot() const
 {
     return snapshot;
 }
