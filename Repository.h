@@ -3,7 +3,7 @@
 
 #include <vector>
 #include <string>
-
+#include "FileSystem.h"
 #include "Commit.h"
 #include "Branch.h"
 #include "UserConfig.h"
@@ -72,6 +72,7 @@ Commit createCommit(const string& message,
     // StagingArea
     StagingArea& getStagingArea();
     const StagingArea& getStagingArea() const;
+    void status(const FileSystem& fileSystem) const;
 };
 
 #endif

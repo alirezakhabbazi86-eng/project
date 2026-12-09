@@ -13,6 +13,8 @@ struct StagedFile
 
     StagedFile(const std::string& filePath,
                const File& sourceFile);
+
+    bool operator==(const StagedFile& other) const;
 };
 
 class StagingArea
@@ -38,6 +40,7 @@ public:
     void setFiles(const std::vector<StagedFile>& files);
 
     void clear();
+
     void resetFile(const std::string& path);
 };
 

@@ -125,7 +125,7 @@ Commit Repository::createCommit(
     return commit;
 }
 
-// Create Commit using current branch's last commit
+
 Commit Repository::createCommit(
     const string& message,
     const string& author,
@@ -135,34 +135,50 @@ Commit Repository::createCommit(
     {
         throw runtime_error("Repository is not initialized!");
     }
-Branch* branch = getBranchByName(currentBranch);
 
-if (branch == nullptr)
-{
-    throw runtime_error("Current branch does not exist!");
-}
-
-int parentId = branch->getCommitId();
-
-if (parentId != -1)
-{
-    const Commit* parentCommit = getCommitById(parentId);
-
-    if (parentCommit != nullptr &&
-        stagingArea.getStagedFiles() == parentCommit->getSnapshot() &&
-        stagingArea.getDeletedPaths().empty())
-    {
-        throw runtime_error("Nothing to commit!");
-    }
-}
-    Branch* Branch = getBranchByName(currentBranch);
+    Branch* branch = getBranchByName(currentBranch);
 
     if (branch == nullptr)
     {
         throw runtime_error("Current branch does not exist!");
     }
 
-    int parentid = branch->getCommitId();
+    int parentId = branch->getCommitId();
+
+    // بررسی تغییرات نسبت به آخرین Commit
+    if (parentId != -1)
+    {
+        const Commit* parentCommit = getCommitById(parentId);
+
+        if (parentCommit != nullptr)
+        {
+            const vector<StagedFile>& staged =
+                stagingArea.getStagedFiles();
+
+            const vector<StagedFile>& previous =
+                parentCommit->getSnapshot();
+
+            bool same = staged.size() == previous.size();
+
+            if (same)
+            {
+                for (size_t i = 0; i < staged.size(); ++i)
+                {
+                    if (!(staged[i] == previous[i]))
+                    {
+                        same = false;
+                        break;
+                    }
+                }
+            }
+
+            if (same &&
+                stagingArea.getDeletedPaths().empty())
+            {
+                throw runtime_error("Nothing to commit!");
+            }
+        }
+    }
 
     return createCommit(
         parentId,
@@ -171,6 +187,7 @@ if (parentId != -1)
         timestamp
     );
 }
+
 
 // Get last created commit
 const Commit* Repository::getLastCommit() const
@@ -493,4 +510,162 @@ StagingArea& Repository::getStagingArea()
 const StagingArea& Repository::getStagingArea() const
 {
     return stagingArea;
+}
+
+
+void Repository::status(const FileSystem& fileSystem) const
+{
+    if (!initialized)
+    {
+        throw runtime_error("Repository is not initialized!");
+    }
+
+    cout << "On branch " << currentBranch << endl;
+
+    const Branch* branch = nullptr;
+
+    for (const Branch& item : branches)
+    {
+        if (item.getName() == currentBranch)
+        {
+            branch = &item;
+            break;
+        }
+    }
+
+    const Commit* lastCommit = nullptr;
+
+    if (branch != nullptr && branch->getCommitId() != -1)
+    {
+        lastCommit = getCommitById(branch->getCommitId());
+    }
+
+    vector<StagedFile> previous;
+
+    if (lastCommit != nullptr)
+    {
+        previous = lastCommit->getSnapshot();
+    }
+
+    const vector<StagedFile>& staged =
+        stagingArea.getStagedFiles();
+
+    vector<StagedFile> working =
+        fileSystem.getAllFiles();
+
+    // Changes to be committed
+    cout << "\nChanges to be committed:\n";
+
+    bool hasStaged = false;
+
+    for (const StagedFile& file : staged)
+    {
+        bool found = false;
+
+        for (const StagedFile& oldFile : previous)
+        {
+            if (file.path == oldFile.path)
+            {
+                found = true;
+
+                if (!(file.file == oldFile.file))
+                {
+                    cout << "  modified: " << file.path << endl;
+                    hasStaged = true;
+                }
+
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            cout << "  new file: " << file.path << endl;
+            hasStaged = true;
+        }
+    }
+
+    for (const string& path : stagingArea.getDeletedPaths())
+    {
+        cout << "  deleted: " << path << endl;
+        hasStaged = true;
+    }
+
+    if (!hasStaged)
+        cout << "  (none)" << endl;
+
+    // Changes not staged
+    cout << "\nChanges not staged for commit:\n";
+
+    bool hasUnstaged = false;
+
+    for (const StagedFile& file : staged)
+    {
+        for (const StagedFile& current : working)
+        {
+            if (file.path == current.path)
+            {
+                if (!(file.file == current.file))
+                {
+                    cout << "  modified: " << file.path << endl;
+                    hasUnstaged = true;
+                }
+
+                break;
+            }
+        }
+    }
+
+    // Unstaged deletions
+    for (const StagedFile& file : staged)
+    {
+        bool exists = false;
+
+        for (const StagedFile& current : working)
+        {
+            if (file.path == current.path)
+            {
+                exists = true;
+                break;
+            }
+        }
+
+        if (!exists &&
+            !stagingArea.isDeleted(file.path))
+        {
+            cout << "  deleted: " << file.path << endl;
+            hasUnstaged = true;
+        }
+    }
+
+    if (!hasUnstaged)
+        cout << "  (none)" << endl;
+
+    // Untracked files
+    cout << "\nUntracked files:\n";
+
+    bool hasUntracked = false;
+
+    for (const StagedFile& current : working)
+    {
+        bool found = false;
+
+        for (const StagedFile& file : staged)
+        {
+            if (file.path == current.path)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            cout << "  " << current.path << endl;
+            hasUntracked = true;
+        }
+    }
+
+    if (!hasUntracked)
+        cout << "  (none)" << endl;
 }

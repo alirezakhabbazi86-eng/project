@@ -10,7 +10,7 @@ class File
 private:
     std::string name;
     std::vector<std::string> content;
-
+    bool operator==(const File& other) const;
 public:
     File(const std::string& fileName);
 
@@ -18,6 +18,8 @@ public:
     std::vector<std::string> getContent() const;
 
     void setContent(const std::vector<std::string>& newContent);
+
+    bool operator==(const File& other) const;
 };
 
 #endif

@@ -196,32 +196,25 @@ std::vector<std::string> FileSystem::readFile(
 }
 
 // حذف فایل
-void FileSystem::removeFile(
-    const std::string& name,
-    StagingArea& stagingArea)
+
+void FileSystem::removeFile(const std::string& name)
 {
     Directory* current = getCurrentDirectory();
+
     std::vector<File>& files = current->getFiles();
 
     for (auto it = files.begin(); it != files.end(); ++it)
     {
         if (it->getName() == name)
         {
-            std::string path = pwd();
-
-            if (path != "/")
-                path += "/";
-
-            path += name;
-
             files.erase(it);
-            stagingArea.markDeleted(path);
             return;
         }
     }
 
     throw std::runtime_error("File does not exist.");
 }
+
 
 // اضافه کردن یک فایل به Staging
 
@@ -380,3 +373,47 @@ void FileSystem::gitReset(
     // از Staging حذف می‌شود.
 }
 
+
+std::vector<StagedFile> FileSystem::getAllFiles() const
+{
+    std::vector<StagedFile> result;
+
+    auto collectFiles =
+        [&](auto&& self,
+            const Directory* directory,
+            const std::string& directoryPath) -> void
+    {
+        for (const File& file : directory->getFiles())
+        {
+            std::string path = directoryPath;
+
+            if (path != "/")
+                path += "/";
+
+            path += file.getName();
+
+            result.emplace_back(path, file);
+        }
+
+        for (const Directory& subDirectory :
+             directory->getDirectories())
+        {
+            std::string subPath = directoryPath;
+
+            if (subPath != "/")
+                subPath += "/";
+
+            subPath += subDirectory.getName();
+
+            self(self, &subDirectory, subPath);
+        }
+    };
+
+    collectFiles(
+        collectFiles,
+        resolveDirectory(currentPath),
+        pwd()
+    );
+
+    return result;
+}
