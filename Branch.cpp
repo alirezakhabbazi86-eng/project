@@ -1,20 +1,22 @@
-#include <iostream>
+
 #include "Branch.h"
 
-Branch::Branch(const string& name, int commitId)
+Branch::Branch(const std::string& name, int commitId)
+    : name(name), commitId(commitId)
 {
-    this->name = name;
-    this->commitId = commitId;
 }
-string Branch::getName() const
+
+std::string Branch::getName() const
 {
     return name;
 }
+
 int Branch::getCommitId() const
 {
     return commitId;
 }
+
 void Branch::setCommitId(int commitId)
 {
-    this->commitId=commitId;
+    this->commitId = commitId;
 }

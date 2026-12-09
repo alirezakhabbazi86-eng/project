@@ -73,6 +73,9 @@ Commit createCommit(const string& message,
     StagingArea& getStagingArea();
     const StagingArea& getStagingArea() const;
     void status(const FileSystem& fileSystem) const;
+
+    void log() const;
+    
 };
 
 #endif

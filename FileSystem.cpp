@@ -42,6 +42,33 @@ Directory* FileSystem::resolveDirectory(
 
     return current;
 }
+const Directory* FileSystem::resolveDirectory(
+    const std::vector<std::string>& path) const
+{
+    const Directory* current = &root;
+
+    for (const std::string& directoryName : path)
+    {
+        bool found = false;
+
+        for (const Directory& directory : current->getDirectories())
+        {
+            if (directory.getName() == directoryName)
+            {
+                current = &directory;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            return nullptr;
+        }
+    }
+
+    return current;
+}
 
 // پیدا کردن پوشه فعلی
 Directory* FileSystem::getCurrentDirectory()

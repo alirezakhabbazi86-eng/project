@@ -669,3 +669,89 @@ void Repository::status(const FileSystem& fileSystem) const
     if (!hasUntracked)
         cout << "  (none)" << endl;
 }
+
+
+void Repository::log() const
+{
+    if (!initialized)
+    {
+        throw runtime_error("Repository is not initialized!");
+    }
+
+    const Branch* branch = nullptr;
+
+    for (const Branch& item : branches)
+    {
+        if (item.getName() == currentBranch)
+        {
+            branch = &item;
+            break;
+        }
+    }
+
+    if (branch == nullptr)
+    {
+        throw runtime_error("Current branch does not exist!");
+    }
+
+    int currentCommitId = branch->getCommitId();
+
+    if (currentCommitId == -1)
+    {
+        cout << "No commits yet." << endl;
+        return;
+    }
+
+    vector<int> visited;
+    vector<int> pending;
+
+    pending.push_back(currentCommitId);
+
+    while (!pending.empty())
+    {
+        int id = pending.back();
+        pending.pop_back();
+
+        if (find(visited.begin(), visited.end(), id)
+            != visited.end())
+        {
+            continue;
+        }
+
+        const Commit* commit = getCommitById(id);
+
+        if (commit == nullptr)
+        {
+            throw runtime_error("Commit not found!");
+        }
+
+        visited.push_back(id);
+
+        cout << "--------------------------------" << endl;
+        cout << "Commit: " << commit->getId() << endl;
+        cout << "Parent: " << commit->getParentId() << endl;
+
+        if (commit->getSecondParentId() != -1)
+        {
+            cout << "Second Parent: "
+                 << commit->getSecondParentId() << endl;
+        }
+
+        cout << "Author: " << commit->getAuthor() << endl;
+        cout << "Date: " << commit->getTimestamp() << endl;
+        cout << "Message: " << commit->getMessage() << endl;
+
+        if (commit->getSecondParentId() != -1)
+        {
+            pending.push_back(commit->getSecondParentId());
+        }
+
+        if (commit->getParentId() != -1)
+        {
+            pending.push_back(commit->getParentId());
+        }
+    }
+
+    cout << "--------------------------------" << endl;
+}
+

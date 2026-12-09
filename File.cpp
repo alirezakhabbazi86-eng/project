@@ -20,3 +20,8 @@ void File::setContent(const std::vector<std::string>& newContent)
 {
     content = newContent;
 }
+bool File::operator==(const File& other) const
+{
+    return name == other.name &&
+           content == other.content;
+}
