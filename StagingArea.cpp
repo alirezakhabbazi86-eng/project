@@ -119,3 +119,27 @@ void StagingArea::clear()
     stagedFiles.clear();
     deletedPaths.clear();
 }
+void StagingArea::resetFile(const std::string& path)
+{
+    // حذف فایل از فهرست فایل‌های آماده‌شده
+    for (auto it = stagedFiles.begin();
+         it != stagedFiles.end(); ++it)
+    {
+        if (it->path == path)
+        {
+            stagedFiles.erase(it);
+            break;
+        }
+    }
+
+    // پاک کردن علامت حذف
+    for (auto it = deletedPaths.begin();
+         it != deletedPaths.end(); ++it)
+    {
+        if (*it == path)
+        {
+            deletedPaths.erase(it);
+            break;
+        }
+    }
+}

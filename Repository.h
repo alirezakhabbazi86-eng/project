@@ -1,4 +1,3 @@
-
 #ifndef REPOSITORY_H
 #define REPOSITORY_H
 
@@ -40,9 +39,14 @@ public:
     int getCommitCount() const;
     int generateCommitId();
 
-    Commit createCommit(const string& message,
-                        const string& author,
-                        const string& timestamp);
+ Commit createCommit(int parentId,
+                    const string& message,
+                    const string& author,
+                    const string& timestamp);
+
+Commit createCommit(const string& message,
+                    const string& author,
+                    const string& timestamp);
 
     const Commit* getCommitById(int id) const;
     const Commit* getLastCommit() const;
@@ -68,6 +72,7 @@ public:
     // StagingArea
     StagingArea& getStagingArea();
     const StagingArea& getStagingArea() const;
+    void resetFile(const std::string& path);
 };
 
 #endif

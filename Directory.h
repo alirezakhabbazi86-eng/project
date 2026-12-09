@@ -25,7 +25,8 @@ public:
     std::vector<File>& getFiles();
 
     // دریافت زیرپوشه‌ها
-    const std::vector<Directory>& getDirectories() const;
+const std::vector<Directory>& getDirectories() const;
+std::vector<Directory>& getDirectories();
 
     // اضافه کردن فایل و پوشه
     void addFile(const File& file);
@@ -34,6 +35,7 @@ public:
     // پیدا کردن فایل و پوشه
     File* findFile(const std::string& fileName);
     Directory* findDirectory(const std::string& directoryName);
+    
 };
 
 #endif

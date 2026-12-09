@@ -8,17 +8,13 @@
 bool isValidName(const std::string& name)
 {
     if (name.empty() || name == "." || name == "..")
-    {
         return false;
-    }
 
     for (char ch : name)
     {
         if (!std::isalnum(static_cast<unsigned char>(ch)) &&
             ch != '-' && ch != '_' && ch != '.')
-        {
             return false;
-        }
     }
 
     return true;
@@ -41,9 +37,7 @@ Directory* FileSystem::resolveDirectory(
         current = current->findDirectory(part);
 
         if (current == nullptr)
-        {
             return nullptr;
-        }
     }
 
     return current;
@@ -58,52 +52,35 @@ Directory* FileSystem::getCurrentDirectory()
 // نمایش مسیر فعلی
 std::string FileSystem::pwd() const
 {
-    std::string result = "";
+    std::string result;
 
     for (const std::string& part : currentPath)
-    {
         result += "/" + part;
-    }
 
-    if (result.empty())
-    {
-        return "/";
-    }
-
-    return result;
+    return result.empty() ? "/" : result;
 }
 
 // تغییر مسیر
 void FileSystem::changeDirectory(const std::string& path)
 {
     if (path.empty())
-    {
         throw std::runtime_error("Path cannot be empty.");
-    }
 
     std::vector<std::string> newPath;
 
-    if (path[0] == '/')
-    {
-        newPath.clear();
-    }
-    else
-    {
+    if (path[0] != '/')
         newPath = currentPath;
-    }
 
     std::string part;
 
-    for (size_t i = 0; i <= path.size(); i++)
+    for (size_t i = 0; i <= path.size(); ++i)
     {
         if (i == path.size() || path[i] == '/')
         {
             if (part == "..")
             {
                 if (!newPath.empty())
-                {
                     newPath.pop_back();
-                }
             }
             else if (!part.empty() && part != ".")
             {
@@ -119,9 +96,7 @@ void FileSystem::changeDirectory(const std::string& path)
     }
 
     if (resolveDirectory(newPath) == nullptr)
-    {
         throw std::runtime_error("Directory does not exist.");
-    }
 
     currentPath = newPath;
 }
@@ -130,31 +105,22 @@ void FileSystem::changeDirectory(const std::string& path)
 void FileSystem::createDirectory(const std::string& name)
 {
     if (!isValidName(name))
-    {
         throw std::runtime_error("Invalid directory name.");
-    }
 
-    Directory* current = getCurrentDirectory();
-
-    current->addDirectory(Directory(name));
+    getCurrentDirectory()->addDirectory(Directory(name));
 }
 
 // نمایش فایل‌ها و پوشه‌ها
 std::vector<std::string> FileSystem::list()
 {
     Directory* current = getCurrentDirectory();
-
     std::vector<std::string> result;
 
     for (const File& file : current->getFiles())
-    {
         result.push_back(file.getName());
-    }
 
     for (const Directory& directory : current->getDirectories())
-    {
         result.push_back(directory.getName() + "/");
-    }
 
     std::sort(result.begin(), result.end());
 
@@ -165,16 +131,12 @@ std::vector<std::string> FileSystem::list()
 void FileSystem::createFile(const std::string& name)
 {
     if (!isValidName(name))
-    {
         throw std::runtime_error("Invalid file name.");
-    }
 
     Directory* current = getCurrentDirectory();
 
     if (current->findFile(name) != nullptr)
-    {
         return;
-    }
 
     current->addFile(File(name));
 }
@@ -185,12 +147,9 @@ void FileSystem::writeFile(
     const std::string& content)
 {
     if (!isValidName(name))
-    {
         throw std::runtime_error("Invalid file name.");
-    }
 
     Directory* current = getCurrentDirectory();
-
     File* file = current->findFile(name);
 
     if (file == nullptr)
@@ -199,10 +158,7 @@ void FileSystem::writeFile(
         file = current->findFile(name);
     }
 
-    std::vector<std::string> newContent;
-    newContent.push_back(content);
-
-    file->setContent(newContent);
+    file->setContent({content});
 }
 
 // اضافه کردن محتوا به انتهای فایل
@@ -211,12 +167,9 @@ void FileSystem::appendToFile(
     const std::string& content)
 {
     if (!isValidName(name))
-    {
         throw std::runtime_error("Invalid file name.");
-    }
 
     Directory* current = getCurrentDirectory();
-
     File* file = current->findFile(name);
 
     if (file == nullptr)
@@ -227,7 +180,6 @@ void FileSystem::appendToFile(
 
     std::vector<std::string> newContent = file->getContent();
     newContent.push_back(content);
-
     file->setContent(newContent);
 }
 
@@ -235,38 +187,35 @@ void FileSystem::appendToFile(
 std::vector<std::string> FileSystem::readFile(
     const std::string& name)
 {
-    Directory* current = getCurrentDirectory();
-
-    File* file = current->findFile(name);
+    File* file = getCurrentDirectory()->findFile(name);
 
     if (file == nullptr)
-    {
         throw std::runtime_error("File does not exist.");
-    }
 
     return file->getContent();
 }
 
+// حذف فایل
 void FileSystem::removeFile(
     const std::string& name,
     StagingArea& stagingArea)
 {
     Directory* current = getCurrentDirectory();
-
     std::vector<File>& files = current->getFiles();
 
     for (auto it = files.begin(); it != files.end(); ++it)
     {
         if (it->getName() == name)
         {
-            std::string path = pwd() + "/" + name;
+            std::string path = pwd();
 
-            // حذف فایل از محیط کاری
+            if (path != "/")
+                path += "/";
+
+            path += name;
+
             files.erase(it);
-
-            // ثبت حذف فایل در Staging
-            stagingArea.removeFile(path);
-
+            stagingArea.markDeleted(path);
             return;
         }
     }
@@ -274,37 +223,114 @@ void FileSystem::removeFile(
     throw std::runtime_error("File does not exist.");
 }
 
-// اضافه کردن فایل به Staging Area
+// اضافه کردن یک فایل به Staging
 void FileSystem::gitAdd(
     const std::string& name,
     StagingArea& stagingArea)
 {
-    Directory* current = getCurrentDirectory();
-
-    File* file = current->findFile(name);
+    File* file = getCurrentDirectory()->findFile(name);
 
     if (file == nullptr)
-    {
         throw std::runtime_error("File does not exist.");
-    }
 
     std::string path = pwd();
 
     if (path != "/")
-    {
         path += "/";
-    }
 
     path += name;
 
     stagingArea.addFile(path, *file);
 }
 
-// حذف فایل از Staging Area
+// اضافه کردن تمام فایل‌های پوشه فعلی و زیرپوشه‌ها
+
+void FileSystem::gitAddAll(
+    StagingArea& stagingArea,
+    const std::vector<StagedFile>& lastSnapshot)
+{
+    std::vector<StagedFile> currentFiles;
+
+    auto collectFiles =
+        [&](auto&& self,
+            Directory* directory,
+            const std::string& directoryPath) -> void
+    {
+        for (const File& file : directory->getFiles())
+        {
+            std::string path = directoryPath;
+
+            if (path != "/")
+                path += "/";
+
+            path += file.getName();
+
+            currentFiles.push_back(StagedFile(path, file));
+        }
+
+        for (Directory& subDirectory :
+             directory->getDirectories())
+        {
+            std::string subPath = directoryPath;
+
+            if (subPath != "/")
+                subPath += "/";
+
+            subPath += subDirectory.getName();
+
+            self(self, &subDirectory, subPath);
+        }
+    };
+
+    collectFiles(collectFiles, getCurrentDirectory(), pwd());
+
+    // اضافه کردن فایل‌های موجود و تغییرکرده
+    for (const StagedFile& current : currentFiles)
+    {
+        stagingArea.addFile(current.path, current.file);
+    }
+
+    // شناسایی فایل‌هایی که در Snapshot قبلی بودند
+    // اما اکنون در محیط کاری وجود ندارند
+    for (const StagedFile& previous : lastSnapshot)
+    {
+        if (previous.path.find(pwd() == "/" ? "/" : pwd() + "/") != 0 &&
+            pwd() != "/")
+        {
+            continue;
+        }
+
+        bool exists = false;
+
+        for (const StagedFile& current : currentFiles)
+        {
+            if (current.path == previous.path)
+            {
+                exists = true;
+                break;
+            }
+        }
+
+        if (!exists)
+        {
+            stagingArea.markDeleted(previous.path);
+        }
+    }
+}
+
+
+// بازگرداندن یک فایل به وضعیت آخرین کامیت
+
 void FileSystem::gitReset(
     const std::string& name,
-    StagingArea& stagingArea)
+    StagingArea& stagingArea,
+    const std::vector<StagedFile>& lastSnapshot)
 {
+    if (!isValidName(name))
+    {
+        throw std::runtime_error("Invalid file name.");
+    }
+
     std::string path = pwd();
 
     if (path != "/")
@@ -314,5 +340,29 @@ void FileSystem::gitReset(
 
     path += name;
 
-    stagingArea.removeFile(path);
+    // ابتدا فایل را از وضعیت Stage خارج می‌کنیم
+    stagingArea.resetFile(path);
+
+    // اگر فایل در آخرین کامیت وجود داشته باشد،
+    // نسخه قبلی آن را دوباره به Staging برمی‌گردانیم
+    for (const StagedFile& staged : lastSnapshot)
+    {
+        if (staged.path == path)
+        {
+            stagingArea.addFile(staged.path, staged.file);
+            return;
+        }
+    }
+
+    // اگر فایل در آخرین کامیت نبوده،
+    // از Staging حذف می‌شود.
+}
+
+
+// بازگرداندن تمام Staging به آخرین کامیت
+void FileSystem::gitResetAll(
+    StagingArea& stagingArea,
+    const std::vector<StagedFile>& lastSnapshot)
+{
+    stagingArea.setFiles(lastSnapshot);
 }

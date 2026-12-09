@@ -74,3 +74,8 @@ std::vector<File>& Directory::getFiles()
 {
     return files;
 }
+// دریافت زیرپوشه‌ها با امکان تغییر
+std::vector<Directory>& Directory::getDirectories()
+{
+    return directories;
+}
