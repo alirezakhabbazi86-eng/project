@@ -79,3 +79,16 @@ std::vector<Directory>& Directory::getDirectories()
 {
     return directories;
 }
+bool Directory::removeFile(const std::string& name)
+{
+    for (auto it = files.begin(); it != files.end(); ++it)
+    {
+        if (it->getName() == name)
+        {
+            files.erase(it);
+            return true;
+        }
+    }
+
+    return false;
+}

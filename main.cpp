@@ -10,6 +10,7 @@
 #include "Repository.h"
 #include "ConfigCommand.h"
 #include "Commit.h"
+#include "Diff.h"
 
 using namespace std;
 
@@ -373,8 +374,7 @@ int main()
                                     "Branch not found or cannot be deleted!");
                             }
 
-                            cout << "Branch deleted successfully."
-                                 << endl;
+                            
                         }
                         else
                         {

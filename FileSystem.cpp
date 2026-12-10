@@ -1,5 +1,6 @@
 
 #include "FileSystem.h"
+
 #include <stdexcept>
 #include <algorithm>
 #include <cctype>
@@ -14,7 +15,9 @@ bool isValidName(const std::string& name)
     {
         if (!std::isalnum(static_cast<unsigned char>(ch)) &&
             ch != '-' && ch != '_' && ch != '.')
+        {
             return false;
+        }
     }
 
     return true;
@@ -42,6 +45,8 @@ Directory* FileSystem::resolveDirectory(
 
     return current;
 }
+
+// پیدا کردن پوشه به صورت const
 const Directory* FileSystem::resolveDirectory(
     const std::vector<std::string>& path) const
 {
@@ -62,9 +67,7 @@ const Directory* FileSystem::resolveDirectory(
         }
 
         if (!found)
-        {
             return nullptr;
-        }
     }
 
     return current;
@@ -141,6 +144,10 @@ void FileSystem::createDirectory(const std::string& name)
 std::vector<std::string> FileSystem::list()
 {
     Directory* current = getCurrentDirectory();
+
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
+
     std::vector<std::string> result;
 
     for (const File& file : current->getFiles())
@@ -162,10 +169,11 @@ void FileSystem::createFile(const std::string& name)
 
     Directory* current = getCurrentDirectory();
 
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
+
     if (current->findFile(name) != nullptr)
-    {
         throw std::runtime_error("File already exists.");
-    }
 
     current->addFile(File(name));
 }
@@ -179,6 +187,10 @@ void FileSystem::writeFile(
         throw std::runtime_error("Invalid file name.");
 
     Directory* current = getCurrentDirectory();
+
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
+
     File* file = current->findFile(name);
 
     if (file == nullptr)
@@ -199,6 +211,10 @@ void FileSystem::appendToFile(
         throw std::runtime_error("Invalid file name.");
 
     Directory* current = getCurrentDirectory();
+
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
+
     File* file = current->findFile(name);
 
     if (file == nullptr)
@@ -208,7 +224,9 @@ void FileSystem::appendToFile(
     }
 
     std::vector<std::string> newContent = file->getContent();
+
     newContent.push_back(content);
+
     file->setContent(newContent);
 }
 
@@ -216,7 +234,12 @@ void FileSystem::appendToFile(
 std::vector<std::string> FileSystem::readFile(
     const std::string& name)
 {
-    File* file = getCurrentDirectory()->findFile(name);
+    Directory* current = getCurrentDirectory();
+
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
+
+    File* file = current->findFile(name);
 
     if (file == nullptr)
         throw std::runtime_error("File does not exist.");
@@ -225,37 +248,25 @@ std::vector<std::string> FileSystem::readFile(
 }
 
 // حذف فایل
-
 void FileSystem::removeFile(const std::string& name)
 {
     Directory* current = getCurrentDirectory();
 
-    std::vector<File>& files = current->getFiles();
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
 
-    for (auto it = files.begin(); it != files.end(); ++it)
-    {
-        if (it->getName() == name)
-        {
-            files.erase(it);
-            return;
-        }
-    }
-
-    throw std::runtime_error("File does not exist.");
+    if (!current->removeFile(name))
+        throw std::runtime_error("File does not exist!");
 }
 
-
 // اضافه کردن یک فایل به Staging
-
 void FileSystem::gitAdd(
     const std::string& name,
     StagingArea& stagingArea,
     const std::vector<StagedFile>& lastSnapshot)
 {
     if (name.empty())
-    {
         throw std::invalid_argument("File name cannot be empty!");
-    }
 
     std::string path = pwd();
 
@@ -265,6 +276,9 @@ void FileSystem::gitAdd(
     path += name;
 
     Directory* current = getCurrentDirectory();
+
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist.");
 
     for (const File& file : current->getFiles())
     {
@@ -287,11 +301,54 @@ void FileSystem::gitAdd(
     throw std::runtime_error("File does not exist!");
 }
 
-
-// اضافه کردن تمام فایل‌های پوشه فعلی و زیرپوشه‌ها
-
-
+// دریافت فایل‌های پوشه فعلی و زیرپوشه‌ها
 std::vector<StagedFile> FileSystem::getAllFiles() const
+{
+    std::vector<StagedFile> result;
+
+    auto collectFiles =
+        [&](auto&& self,
+            const Directory* directory,
+            const std::string& directoryPath) -> void
+    {
+        for (const File& file : directory->getFiles())
+        {
+            std::string path = directoryPath;
+
+            if (path != "/")
+                path += "/";
+
+            path += file.getName();
+
+            result.emplace_back(path, file);
+        }
+
+        for (const Directory& subDirectory :
+             directory->getDirectories())
+        {
+            std::string subPath = directoryPath;
+
+            if (subPath != "/")
+                subPath += "/";
+
+            subPath += subDirectory.getName();
+
+            self(self, &subDirectory, subPath);
+        }
+    };
+
+    const Directory* current = resolveDirectory(currentPath);
+
+    if (current == nullptr)
+        throw std::runtime_error("Current directory does not exist!");
+
+    collectFiles(collectFiles, current, pwd());
+
+    return result;
+}
+
+// دریافت تمام فایل‌های موجود در کل مخزن از ریشه
+std::vector<StagedFile> FileSystem::getAllFilesFromRoot() const
 {
     std::vector<StagedFile> result;
 
@@ -331,8 +388,7 @@ std::vector<StagedFile> FileSystem::getAllFiles() const
     return result;
 }
 
-// بازگرداندن یک فایل به وضعیت آخرین کامیت
-
+// بازگرداندن فایل از Staging
 void FileSystem::gitReset(
     const std::string& name,
     StagingArea& stagingArea,
@@ -390,12 +446,13 @@ void FileSystem::gitReset(
     }
 }
 
-
+// اضافه کردن تمام فایل‌ها به Staging
 void FileSystem::gitAddAll(
     StagingArea& stagingArea,
     const std::vector<StagedFile>& lastSnapshot)
 {
-    std::vector<StagedFile> currentFiles = getAllFiles();
+    // دریافت تمام فایل‌های مخزن، نه فقط پوشه فعلی
+    std::vector<StagedFile> currentFiles = getAllFilesFromRoot();
 
     // اضافه کردن و به‌روزرسانی فایل‌های موجود
     for (const StagedFile& file : currentFiles)
@@ -418,14 +475,11 @@ void FileSystem::gitAddAll(
         }
 
         if (!exists)
-        {
             stagingArea.markDeleted(oldFile.path);
-        }
     }
 }
-// بازگرداندن فایل‌های پوشه کاری مطابق Snapshot کامیت مقصد
-// بازگرداندن فایل‌های پوشه کاری مطابق Snapshot کامیت مقصد
 
+// بازگرداندن فایل‌های پوشه کاری مطابق Snapshot کامیت مقصد
 void FileSystem::restoreSnapshot(
     const std::vector<StagedFile>& previousSnapshot,
     const std::vector<StagedFile>& targetSnapshot)
@@ -458,11 +512,7 @@ void FileSystem::restoreSnapshot(
             parts.push_back(part);
 
         if (parts.empty())
-        {
-            throw std::runtime_error(
-                "Invalid snapshot file path."
-            );
-        }
+            throw std::runtime_error("Invalid snapshot file path.");
 
         fileName = parts.back();
         parts.pop_back();
@@ -470,22 +520,15 @@ void FileSystem::restoreSnapshot(
         return parts;
     };
 
-    // پیدا کردن پوشه والد
-    auto findParent = [&](
-        const std::vector<std::string>& directories)
-        -> Directory*
-    {
-        return resolveDirectory(directories);
-    };
-
     // حذف فایل‌های Snapshot قبلی
     for (const StagedFile& oldFile : previousSnapshot)
     {
         std::string fileName;
+
         std::vector<std::string> directories =
             parsePath(oldFile.path, fileName);
 
-        Directory* parent = findParent(directories);
+        Directory* parent = resolveDirectory(directories);
 
         if (parent == nullptr)
             continue;
@@ -508,6 +551,7 @@ void FileSystem::restoreSnapshot(
     for (const StagedFile& oldFile : previousSnapshot)
     {
         std::string fileName;
+
         std::vector<std::string> directories =
             parsePath(oldFile.path, fileName);
 
@@ -583,8 +627,7 @@ void FileSystem::restoreSnapshot(
         for (auto it = subDirectories.begin();
              it != subDirectories.end(); ++it)
         {
-            if (it->getName() ==
-                directoryPath.back())
+            if (it->getName() == directoryPath.back())
             {
                 if (it->getFiles().empty() &&
                     it->getDirectories().empty())
@@ -601,6 +644,7 @@ void FileSystem::restoreSnapshot(
     for (const StagedFile& targetFile : targetSnapshot)
     {
         std::string fileName;
+
         std::vector<std::string> directories =
             parsePath(targetFile.path, fileName);
 
@@ -614,10 +658,7 @@ void FileSystem::restoreSnapshot(
 
             if (next == nullptr)
             {
-                parent->addDirectory(
-                    Directory(directoryName)
-                );
-
+                parent->addDirectory(Directory(directoryName));
                 next = parent->findDirectory(directoryName);
             }
 

@@ -697,9 +697,9 @@ void Repository::status(const FileSystem& fileSystem) const
     const vector<StagedFile>& staged =
         stagingArea.getStagedFiles();
 
-    // دریافت فایل‌های موجود در FileSystem
-    vector<StagedFile> working =
-        fileSystem.getAllFiles();
+   // دریافت تمام فایل‌های موجود در کل مخزن
+vector<StagedFile> working =
+    fileSystem.getAllFilesFromRoot();
 
     vector<string> stagedChanges;
     vector<string> unstagedChanges;

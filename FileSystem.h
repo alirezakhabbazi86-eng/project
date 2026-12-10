@@ -60,33 +60,45 @@ public:
         const std::string& name
     );
 
-
-    
     // حذف فایل
-void removeFile(const std::string& name);void gitAdd(
-    const std::string& name,
-    StagingArea& stagingArea,
-    const std::vector<StagedFile>& lastSnapshot
-);
-// دریافت تمام فایل‌های موجود در پوشه کاری
-std::vector<StagedFile> getAllFiles() const;
-void gitReset(
-    const std::string& name,
-    StagingArea& stagingArea,
-    const std::vector<StagedFile>& lastSnapshot
-);
+    void removeFile(const std::string& name);
 
-void restoreSnapshot(
-    const std::vector<StagedFile>& previousSnapshot,
-    const std::vector<StagedFile>& targetSnapshot
-);
+    // اضافه کردن یک فایل به Staging
+    void gitAdd(
+        const std::string& name,
+        StagingArea& stagingArea,
+        const std::vector<StagedFile>& lastSnapshot
+    );
 
-void gitAddAll(
-    StagingArea& stagingArea,
-    const std::vector<StagedFile>& lastSnapshot
-);
-const Directory* resolveDirectory(
-    const std::vector<std::string>& path) const;
+    // دریافت فایل‌های پوشه فعلی و زیرپوشه‌ها
+    std::vector<StagedFile> getAllFiles() const;
+
+    // دریافت تمام فایل‌های موجود در مخزن از ریشه
+    std::vector<StagedFile> getAllFilesFromRoot() const;
+
+    // بازگرداندن فایل از Staging
+    void gitReset(
+        const std::string& name,
+        StagingArea& stagingArea,
+        const std::vector<StagedFile>& lastSnapshot
+    );
+
+    // بازگرداندن Snapshot
+    void restoreSnapshot(
+        const std::vector<StagedFile>& previousSnapshot,
+        const std::vector<StagedFile>& targetSnapshot
+    );
+
+    // اضافه کردن تمام فایل‌ها به Staging
+    void gitAddAll(
+        StagingArea& stagingArea,
+        const std::vector<StagedFile>& lastSnapshot
+    );
+
+    // پیدا کردن پوشه به صورت const
+    const Directory* resolveDirectory(
+        const std::vector<std::string>& path
+    ) const;
 };
 
 #endif

@@ -27,6 +27,7 @@ public:
     // دریافت زیرپوشه‌ها
 const std::vector<Directory>& getDirectories() const;
 std::vector<Directory>& getDirectories();
+bool removeFile(const std::string& name);
 
     // اضافه کردن فایل و پوشه
     void addFile(const File& file);
