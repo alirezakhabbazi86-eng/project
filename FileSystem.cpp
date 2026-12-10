@@ -423,3 +423,218 @@ void FileSystem::gitAddAll(
         }
     }
 }
+// بازگرداندن فایل‌های پوشه کاری مطابق Snapshot کامیت مقصد
+// بازگرداندن فایل‌های پوشه کاری مطابق Snapshot کامیت مقصد
+
+void FileSystem::restoreSnapshot(
+    const std::vector<StagedFile>& previousSnapshot,
+    const std::vector<StagedFile>& targetSnapshot)
+{
+    // استخراج مسیر پوشه‌ها و نام فایل
+    auto parsePath = [](
+        const std::string& path,
+        std::string& fileName)
+    {
+        std::vector<std::string> parts;
+        std::string part;
+
+        for (char ch : path)
+        {
+            if (ch == '/')
+            {
+                if (!part.empty())
+                {
+                    parts.push_back(part);
+                    part.clear();
+                }
+            }
+            else
+            {
+                part += ch;
+            }
+        }
+
+        if (!part.empty())
+            parts.push_back(part);
+
+        if (parts.empty())
+        {
+            throw std::runtime_error(
+                "Invalid snapshot file path."
+            );
+        }
+
+        fileName = parts.back();
+        parts.pop_back();
+
+        return parts;
+    };
+
+    // پیدا کردن پوشه والد
+    auto findParent = [&](
+        const std::vector<std::string>& directories)
+        -> Directory*
+    {
+        return resolveDirectory(directories);
+    };
+
+    // حذف فایل‌های Snapshot قبلی
+    for (const StagedFile& oldFile : previousSnapshot)
+    {
+        std::string fileName;
+        std::vector<std::string> directories =
+            parsePath(oldFile.path, fileName);
+
+        Directory* parent = findParent(directories);
+
+        if (parent == nullptr)
+            continue;
+
+        std::vector<File>& files = parent->getFiles();
+
+        for (auto it = files.begin(); it != files.end(); ++it)
+        {
+            if (it->getName() == fileName)
+            {
+                files.erase(it);
+                break;
+            }
+        }
+    }
+
+    // شناسایی مسیر پوشه‌های Snapshot قبلی
+    std::vector<std::vector<std::string>> oldDirectories;
+
+    for (const StagedFile& oldFile : previousSnapshot)
+    {
+        std::string fileName;
+        std::vector<std::string> directories =
+            parsePath(oldFile.path, fileName);
+
+        for (size_t i = 1; i <= directories.size(); ++i)
+        {
+            std::vector<std::string> currentPath(
+                directories.begin(),
+                directories.begin() + i
+            );
+
+            oldDirectories.push_back(currentPath);
+        }
+    }
+
+    // حذف مسیرهای تکراری
+    std::sort(oldDirectories.begin(), oldDirectories.end());
+
+    oldDirectories.erase(
+        std::unique(oldDirectories.begin(), oldDirectories.end()),
+        oldDirectories.end()
+    );
+
+    // ابتدا پوشه‌های عمیق‌تر بررسی شوند
+    std::sort(
+        oldDirectories.begin(),
+        oldDirectories.end(),
+        [](const std::vector<std::string>& a,
+           const std::vector<std::string>& b)
+        {
+            return a.size() > b.size();
+        }
+    );
+
+    // حذف پوشه‌های اضافی در صورت خالی بودن
+    for (const std::vector<std::string>& directoryPath :
+         oldDirectories)
+    {
+        std::string fullPath;
+
+        for (const std::string& part : directoryPath)
+            fullPath += "/" + part;
+
+        bool needed = false;
+
+        for (const StagedFile& targetFile : targetSnapshot)
+        {
+            if (targetFile.path.compare(
+                    0, fullPath.size(), fullPath) == 0 &&
+                targetFile.path.size() > fullPath.size() &&
+                targetFile.path[fullPath.size()] == '/')
+            {
+                needed = true;
+                break;
+            }
+        }
+
+        if (needed)
+            continue;
+
+        std::vector<std::string> parentPath(
+            directoryPath.begin(),
+            directoryPath.end() - 1
+        );
+
+        Directory* parent = resolveDirectory(parentPath);
+
+        if (parent == nullptr)
+            continue;
+
+        std::vector<Directory>& subDirectories =
+            parent->getDirectories();
+
+        for (auto it = subDirectories.begin();
+             it != subDirectories.end(); ++it)
+        {
+            if (it->getName() ==
+                directoryPath.back())
+            {
+                if (it->getFiles().empty() &&
+                    it->getDirectories().empty())
+                {
+                    subDirectories.erase(it);
+                }
+
+                break;
+            }
+        }
+    }
+
+    // بازگرداندن فایل‌های Snapshot مقصد
+    for (const StagedFile& targetFile : targetSnapshot)
+    {
+        std::string fileName;
+        std::vector<std::string> directories =
+            parsePath(targetFile.path, fileName);
+
+        Directory* parent = &root;
+
+        // ساخت پوشه‌های موردنیاز
+        for (const std::string& directoryName : directories)
+        {
+            Directory* next =
+                parent->findDirectory(directoryName);
+
+            if (next == nullptr)
+            {
+                parent->addDirectory(
+                    Directory(directoryName)
+                );
+
+                next = parent->findDirectory(directoryName);
+            }
+
+            parent = next;
+        }
+
+        File* existingFile = parent->findFile(fileName);
+
+        if (existingFile != nullptr)
+        {
+            existingFile->setContent(
+                targetFile.file.getContent()
+            );
+        }
+        else
+        {
+            parent->addFile(targetFile.file);
+        }
+    }
+}

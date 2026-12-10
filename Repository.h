@@ -26,6 +26,8 @@ private:
     StagingArea stagingArea;
 
     bool branchExists(const string& name) const;
+    bool detachedHead;
+int detachedCommitId;
 
 public:
     Repository();
@@ -51,20 +53,20 @@ Commit createCommit(const string& message,
     const Commit* getCommitById(int id) const;
     const Commit* getLastCommit() const;
 
-    // Branch
-    void createBranch(const string& name);
-    void listBranches() const;
+   // Branch
+void createBranch(const string& name);
+void listBranches() const;
 
-    Branch* getBranchByName(const string& name);
+bool isDetachedHead() const;
+int getCurrentCommitId() const;
 
-    bool setCurrentBranch(const string& name);
-    string getCurrentBranch() const;
+Branch* getBranchByName(const string& name);
 
-    bool checkout(const string& branchName);
-    bool deleteBranch(const string& name);
+bool setCurrentBranch(const string& name);
+string getCurrentBranch() const;
 
-    bool isAncestor(int ancestorId, int commitId) const;
-
+bool checkout(const string& branchName);
+bool deleteBranch(const string& name);
     // UserConfig
     UserConfig& getUserConfig();
     const UserConfig& getUserConfig() const;
@@ -74,8 +76,9 @@ Commit createCommit(const string& message,
     const StagingArea& getStagingArea() const;
     void status(const FileSystem& fileSystem) const;
 
-    void log() const;
     
+    void log() const;
+    bool isAncestor(int ancestorId, int commitId) const;
 };
 
 #endif

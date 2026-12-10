@@ -60,6 +60,8 @@ public:
         const std::string& name
     );
 
+
+    
     // حذف فایل
 void removeFile(const std::string& name);void gitAdd(
     const std::string& name,
@@ -72,6 +74,11 @@ void gitReset(
     const std::string& name,
     StagingArea& stagingArea,
     const std::vector<StagedFile>& lastSnapshot
+);
+
+void restoreSnapshot(
+    const std::vector<StagedFile>& previousSnapshot,
+    const std::vector<StagedFile>& targetSnapshot
 );
 
 void gitAddAll(

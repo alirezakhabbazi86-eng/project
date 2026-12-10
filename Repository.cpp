@@ -12,6 +12,8 @@ Repository::Repository()
     initialized = false;
     nextCommitId = 1;
     currentBranch = "";
+    detachedHead = false;
+detachedCommitId = -1;
 }
 
 // Initialize Repository
@@ -59,6 +61,7 @@ int Repository::generateCommitId()
 }
 
 
+
 Commit Repository::createCommit(
     int parentId,
     const string& message,
@@ -81,11 +84,22 @@ Commit Repository::createCommit(
         throw runtime_error("Parent commit does not exist!");
     }
 
-    Branch* branch = getBranchByName(currentBranch);
+    // در حالت عادی باید Branch وجود داشته باشد.
+    Branch* branch = nullptr;
 
-    if (branch == nullptr)
+    if (!detachedHead)
     {
-        throw runtime_error("Current branch does not exist!");
+        branch = getBranchByName(currentBranch);
+
+        if (branch == nullptr)
+        {
+            throw runtime_error("Current branch does not exist!");
+        }
+    }
+    else if (parentId != detachedCommitId)
+    {
+        throw runtime_error(
+            "Parent commit does not match detached HEAD!");
     }
 
     // دریافت Snapshot کامیت والد
@@ -146,6 +160,7 @@ Commit Repository::createCommit(
         throw runtime_error("Nothing to commit!");
     }
 
+    // بررسی تنظیمات کاربر
     string userName = userConfig.getUserName();
     string userEmail = userConfig.getUserEmail();
 
@@ -155,7 +170,8 @@ Commit Repository::createCommit(
             "Please configure user.name and user.email first!");
     }
 
-    string commitAuthor = userName + " <" + userEmail + ">";
+    string commitAuthor =
+        userName + " <" + userEmail + ">";
 
     int id = generateCommitId();
 
@@ -173,12 +189,22 @@ Commit Repository::createCommit(
 
     commits.push_back(commit);
 
-    branch->setCommitId(id);
+    // به‌روزرسانی HEAD
+    if (detachedHead)
+    {
+        detachedCommitId = id;
+    }
+    else
+    {
+        branch->setCommitId(id);
+    }
 
     stagingArea.setFiles(snapshot);
 
     return commit;
 }
+
+
 
 Commit Repository::createCommit(
     const string& message,
@@ -195,15 +221,7 @@ Commit Repository::createCommit(
         throw runtime_error("Commit message cannot be empty!");
     }
 
-    
-    Branch* branch = getBranchByName(currentBranch);
-
-    if (branch == nullptr)
-    {
-        throw runtime_error("Current branch does not exist!");
-    }
-
-    int parentId = branch->getCommitId();
+    int parentId = getCurrentCommitId();
 
     return createCommit(
         parentId,
@@ -212,6 +230,7 @@ Commit Repository::createCommit(
         timestamp
     );
 }
+
 
 // Get last created commit
 const Commit* Repository::getLastCommit() const
@@ -271,6 +290,8 @@ Branch* Repository::getBranchByName(const string& name)
 }
 
 // Create Branch
+
+
 void Repository::createBranch(const string& name)
 {
     if (name.empty())
@@ -283,35 +304,44 @@ void Repository::createBranch(const string& name)
         throw runtime_error("Branch already exists!");
     }
 
-    int commitId = -1;
+    // دریافت Commit فعلی HEAD
+    int commitId = getCurrentCommitId();
 
-    Branch* current = getBranchByName(currentBranch);
-
-    if (current != nullptr)
-    {
-        commitId = current->getCommitId();
-    }
-
+    // ایجاد Branch جدید از Commit فعلی
     Branch newBranch(name, commitId);
 
     branches.push_back(newBranch);
 
-    if (currentBranch.empty())
+    // اگر هیچ Branch فعالی وجود ندارد
+    if (!detachedHead && currentBranch.empty())
     {
         currentBranch = name;
     }
-
-    cout << "Branch created successfully!" << endl;
 }
 
+
+
 // List Branches
+
 void Repository::listBranches() const
 {
-    cout << "Branches:" << endl;
+    if (!initialized)
+    {
+        throw runtime_error("Repository is not initialized!");
+    }
 
+    // نمایش وضعیت Detached HEAD
+    if (detachedHead)
+    {
+        cout << "HEAD detached at "
+             << detachedCommitId << endl;
+    }
+
+    // نمایش Branchها
     for (const Branch& branch : branches)
     {
-        if (branch.getName() == currentBranch)
+        if (!detachedHead &&
+            branch.getName() == currentBranch)
         {
             cout << "* ";
         }
@@ -321,13 +351,15 @@ void Repository::listBranches() const
         }
 
         cout << branch.getName()
-             << "    Commit ID: "
+             << " Commit ID - "
              << branch.getCommitId()
              << endl;
     }
 }
 
+
 // Set Current Branch
+
 bool Repository::setCurrentBranch(const string& name)
 {
     if (!branchExists(name))
@@ -337,49 +369,19 @@ bool Repository::setCurrentBranch(const string& name)
 
     currentBranch = name;
 
-    return true;
-}
+    // خروج از حالت Detached HEAD
+    detachedHead = false;
+    detachedCommitId = -1;
 
-// Get Current Branch
-string Repository::getCurrentBranch() const
-{
-    return currentBranch;
-}
-
-// Checkout Branch
-bool Repository::checkout(const string& branchName)
-{
-    if (branchName.empty())
-    {
-        cout << "Branch name cannot be empty!" << endl;
-        return false;
-    }
-
-    if (!initialized)
-    {
-        throw runtime_error("Repository is not initialized!");
-    }
-
-    Branch* branch = getBranchByName(branchName);
+    // دریافت Branch
+    Branch* branch = getBranchByName(name);
 
     if (branch == nullptr)
     {
-        cout << "Branch does not exist!" << endl;
         return false;
     }
 
-    if (currentBranch == branchName)
-    {
-        cout << "Already on branch '"
-             << branchName << "'" << endl;
-
-        return true;
-    }
-
-    // Change current branch
-    currentBranch = branchName;
-
-    // Get the last commit of the selected branch
+    // بارگذاری Snapshot مربوط به Branch
     int commitId = branch->getCommitId();
 
     const Commit* commit = getCommitById(commitId);
@@ -393,11 +395,123 @@ bool Repository::checkout(const string& branchName)
         stagingArea.clear();
     }
 
-    cout << "Switched to branch '"
-         << branchName << "'" << endl;
-
     return true;
 }
+
+
+// Get Current Branch
+string Repository::getCurrentBranch() const
+{
+    return currentBranch;
+}
+bool Repository::isDetachedHead() const
+{
+    return detachedHead;
+}
+
+int Repository::getCurrentCommitId() const
+{
+    if (detachedHead)
+    {
+        return detachedCommitId;
+    }
+
+    const Branch* branch = nullptr;
+
+    for (const Branch& item : branches)
+    {
+        if (item.getName() == currentBranch)
+        {
+            branch = &item;
+            break;
+        }
+    }
+
+    if (branch == nullptr)
+    {
+        return -1;
+    }
+
+    return branch->getCommitId();
+}
+// Checkout Branch
+
+bool Repository::checkout(const string& branchName)
+{
+    if (!initialized)
+    {
+        throw runtime_error("Repository is not initialized!");
+    }
+
+    if (branchName.empty())
+    {
+        throw runtime_error("Checkout target cannot be empty!");
+    }
+
+    // بررسی مقصد به عنوان Branch
+    Branch* branch = getBranchByName(branchName);
+
+    if (branch != nullptr)
+    {
+        if (!detachedHead && currentBranch == branchName)
+        {
+            return true;
+        }
+
+        currentBranch = branchName;
+        detachedHead = false;
+        detachedCommitId = -1;
+
+        int commitId = branch->getCommitId();
+
+        const Commit* commit = getCommitById(commitId);
+
+        if (commit != nullptr)
+        {
+            stagingArea.setFiles(commit->getSnapshot());
+        }
+        else
+        {
+            stagingArea.clear();
+        }
+
+        return true;
+    }
+
+    // بررسی مقصد به عنوان Commit ID
+    try
+    {
+        size_t position = 0;
+
+        int commitId = stoi(branchName, &position);
+
+        if (position != branchName.size())
+        {
+            return false;
+        }
+
+        const Commit* commit = getCommitById(commitId);
+
+        if (commit == nullptr)
+        {
+            return false;
+        }
+
+        // ورود به حالت Detached HEAD
+        detachedHead = true;
+        detachedCommitId = commitId;
+        currentBranch = "";
+
+        stagingArea.setFiles(commit->getSnapshot());
+
+        return true;
+    }
+    catch (const exception&)
+    {
+        return false;
+    }
+}
+
 
 // Delete Branch
 bool Repository::deleteBranch(const string& name)
@@ -537,6 +651,7 @@ const StagingArea& Repository::getStagingArea() const
 }
 
 
+
 void Repository::status(const FileSystem& fileSystem) const
 {
     if (!initialized)
@@ -544,29 +659,25 @@ void Repository::status(const FileSystem& fileSystem) const
         throw runtime_error("Repository is not initialized!");
     }
 
-    cout << "On branch " << currentBranch << endl;
-
-    const Branch* branch = nullptr;
-
-    for (const Branch& item : branches)
+    // نمایش وضعیت HEAD
+    if (detachedHead)
     {
-        if (item.getName() == currentBranch)
-        {
-            branch = &item;
-            break;
-        }
+        cout << "HEAD detached at "
+             << detachedCommitId << endl;
+    }
+    else
+    {
+        cout << "On branch " << currentBranch << endl;
     }
 
-    if (branch == nullptr)
-    {
-        throw runtime_error("Current branch does not exist!");
-    }
+    // دریافت شناسه کامیت جاری
+    int currentCommitId = getCurrentCommitId();
 
     const Commit* lastCommit = nullptr;
 
-    if (branch->getCommitId() != -1)
+    if (currentCommitId != -1)
     {
-        lastCommit = getCommitById(branch->getCommitId());
+        lastCommit = getCommitById(currentCommitId);
 
         if (lastCommit == nullptr)
         {
@@ -574,6 +685,7 @@ void Repository::status(const FileSystem& fileSystem) const
         }
     }
 
+    // دریافت Snapshot کامیت قبلی
     vector<StagedFile> previous;
 
     if (lastCommit != nullptr)
@@ -581,9 +693,11 @@ void Repository::status(const FileSystem& fileSystem) const
         previous = lastCommit->getSnapshot();
     }
 
+    // دریافت فایل‌های Stage شده
     const vector<StagedFile>& staged =
         stagingArea.getStagedFiles();
 
+    // دریافت فایل‌های موجود در FileSystem
     vector<StagedFile> working =
         fileSystem.getAllFiles();
 
@@ -629,7 +743,7 @@ void Repository::status(const FileSystem& fileSystem) const
         );
     }
 
-    // بررسی تغییرات انجام‌شده ولی Stage نشده
+    // بررسی تغییرات Stage نشده
     for (const StagedFile& file : staged)
     {
         bool found = false;
@@ -679,7 +793,7 @@ void Repository::status(const FileSystem& fileSystem) const
         }
     }
 
-    // مرتب‌سازی خروجی‌ها
+    // مرتب‌سازی
     sort(stagedChanges.begin(), stagedChanges.end());
     sort(unstagedChanges.begin(), unstagedChanges.end());
     sort(untrackedFiles.begin(), untrackedFiles.end());
@@ -727,6 +841,7 @@ void Repository::status(const FileSystem& fileSystem) const
 }
 
 
+
 void Repository::log() const
 {
     if (!initialized)
@@ -734,23 +849,20 @@ void Repository::log() const
         throw runtime_error("Repository is not initialized!");
     }
 
-    const Branch* branch = nullptr;
-
-    for (const Branch& item : branches)
+    // نمایش وضعیت HEAD
+    if (detachedHead)
     {
-        if (item.getName() == currentBranch)
-        {
-            branch = &item;
-            break;
-        }
+        cout << "HEAD detached at "
+             << detachedCommitId << endl;
+    }
+    else
+    {
+        cout << "On branch "
+             << currentBranch << endl;
     }
 
-    if (branch == nullptr)
-    {
-        throw runtime_error("Current branch does not exist!");
-    }
-
-    int currentCommitId = branch->getCommitId();
+    // دریافت شناسه کامیت جاری
+    int currentCommitId = getCurrentCommitId();
 
     if (currentCommitId == -1)
     {
@@ -809,13 +921,17 @@ void Repository::log() const
         // بررسی والد دوم
         if (commit->getSecondParentId() != -1)
         {
-            pending.push_back(commit->getSecondParentId());
+            pending.push_back(
+                commit->getSecondParentId()
+            );
         }
 
         // بررسی والد اول
         if (commit->getParentId() != -1)
         {
-            pending.push_back(commit->getParentId());
+            pending.push_back(
+                commit->getParentId()
+            );
         }
     }
 

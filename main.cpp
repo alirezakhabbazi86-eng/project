@@ -4,6 +4,7 @@
 #include <vector>
 #include <ctime>
 #include <exception>
+#include <stdexcept>
 
 #include "FileSystem.h"
 #include "Repository.h"
@@ -41,21 +42,27 @@ string removeQuotes(const string& text)
 }
 
 // دریافت Snapshot آخرین کامیت شاخه فعلی
+
 vector<StagedFile> getLastSnapshot(Repository& repo)
 {
     vector<StagedFile> snapshot;
 
-    Branch* branch =
-        repo.getBranchByName(repo.getCurrentBranch());
+    // دریافت شناسه Commit جاری
+    int commitId = repo.getCurrentCommitId();
 
-    if (branch == nullptr || branch->getCommitId() == -1)
+    if (commitId == -1)
+    {
         return snapshot;
+    }
 
+    // پیدا کردن Commit
     const Commit* commit =
-        repo.getCommitById(branch->getCommitId());
+        repo.getCommitById(commitId);
 
     if (commit != nullptr)
+    {
         snapshot = commit->getSnapshot();
+    }
 
     return snapshot;
 }
@@ -240,7 +247,7 @@ int main()
                          << endl;
                 }
 
-                // دستورات بعدی به Repository نیاز دارند
+                // سایر دستورات Git
                 else
                 {
                     if (!repo.isInitialized())
@@ -255,6 +262,12 @@ int main()
                     // git add
                     if (gitCommand == "add")
                     {
+                        if (gitArguments.empty())
+                        {
+                            throw runtime_error(
+                                "File path cannot be empty!");
+                        }
+
                         if (gitArguments == ".")
                         {
                             fileSystem.gitAddAll(
@@ -278,6 +291,12 @@ int main()
                     // git reset
                     else if (gitCommand == "reset")
                     {
+                        if (gitArguments.empty())
+                        {
+                            throw runtime_error(
+                                "File path cannot be empty!");
+                        }
+
                         fileSystem.gitReset(
                             gitArguments,
                             repo.getStagingArea(),
@@ -329,6 +348,90 @@ int main()
                     {
                         repo.log();
                     }
+
+                    // git branch
+                    else if (gitCommand == "branch")
+                    {
+                        if (gitArguments.empty())
+                        {
+                            repo.listBranches();
+                        }
+                        else if (gitArguments.find("-d ") == 0)
+                        {
+                            string branchName =
+                                trim(gitArguments.substr(3));
+
+                            if (branchName.empty())
+                            {
+                                throw runtime_error(
+                                    "Branch name cannot be empty!");
+                            }
+
+                            if (!repo.deleteBranch(branchName))
+                            {
+                                throw runtime_error(
+                                    "Branch not found or cannot be deleted!");
+                            }
+
+                            cout << "Branch deleted successfully."
+                                 << endl;
+                        }
+                        else
+                        {
+                            repo.createBranch(gitArguments);
+
+                            cout << "Branch created successfully."
+                                 << endl;
+                        }
+                    }
+
+                    
+// git checkout
+// git checkout
+else if (gitCommand == "checkout")
+{
+    if (gitArguments.empty())
+    {
+        throw runtime_error(
+            "Checkout target cannot be empty!");
+    }
+
+    // ذخیره وضعیت فایل‌های قبل از checkout
+    vector<StagedFile> previousSnapshot =
+        getLastSnapshot(repo);
+
+    // تغییر HEAD یا شاخه
+    if (!repo.checkout(gitArguments))
+    {
+        throw runtime_error(
+            "Branch or commit not found!");
+    }
+
+    // دریافت Snapshot کامیت مقصد
+    vector<StagedFile> targetSnapshot =
+        getLastSnapshot(repo);
+
+    // بازگردانی فایل‌های پوشه کاری
+    fileSystem.restoreSnapshot(
+        previousSnapshot,
+        targetSnapshot
+    );
+
+    // نمایش نتیجه
+    if (repo.isDetachedHead())
+    {
+        cout << "HEAD is now at "
+             << repo.getCurrentCommitId()
+             << " (Detached HEAD)." << endl;
+    }
+    else
+    {
+        cout << "Switched to branch '"
+             << repo.getCurrentBranch()
+             << "'." << endl;
+    }
+}
+
 
                     else
                     {
