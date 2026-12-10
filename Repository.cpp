@@ -59,70 +59,79 @@ int Repository::generateCommitId()
 
 // Create Commit with parent ID
 Commit Repository::createCommit(
-    int parentId,
     const string& message,
     const string& author,
     const string& timestamp)
 {
     if (!initialized)
-    {
         throw runtime_error("Repository is not initialized!");
-    }
 
-    if (message.empty())
+    // بررسی نام و ایمیل
+    if (userConfig.getUserName().empty() ||
+        userConfig.getUserEmail().empty())
     {
-        throw invalid_argument("Commit message cannot be empty!");
-    }
-
-    if (author.empty())
-    {
-        throw invalid_argument("Author cannot be empty!");
-    }
-
-    if (currentBranch.empty())
-    {
-        throw runtime_error("No current branch selected!");
-    }
-
-    if (parentId != -1 && getCommitById(parentId) == nullptr)
-    {
-        throw runtime_error("Parent commit does not exist!");
+        throw runtime_error(
+            "Please configure user.name and user.email first!"
+        );
     }
 
     Branch* branch = getBranchByName(currentBranch);
 
     if (branch == nullptr)
-    {
         throw runtime_error("Current branch does not exist!");
+
+    int parentId = branch->getCommitId();
+
+    // بررسی تغییرات نسبت به آخرین Commit
+    if (parentId != -1)
+    {
+        const Commit* parentCommit = getCommitById(parentId);
+
+        if (parentCommit == nullptr)
+            throw runtime_error("Parent commit does not exist!");
+
+        const vector<StagedFile>& staged =
+            stagingArea.getStagedFiles();
+
+        const vector<StagedFile>& previous =
+            parentCommit->getSnapshot();
+
+        bool same = staged.size() == previous.size();
+
+        if (same)
+        {
+            for (const StagedFile& oldFile : previous)
+            {
+                bool found = false;
+
+                for (const StagedFile& newFile : staged)
+                {
+                    if (oldFile.path == newFile.path &&
+                        oldFile.file == newFile.file)
+                    {
+                        found = true;
+                        break;
+                    }
+                }
+
+                if (!found)
+                {
+                    same = false;
+                    break;
+                }
+            }
+        }
+
+        if (same && stagingArea.getDeletedPaths().empty())
+            throw runtime_error("Nothing to commit!");
     }
 
-    int id = generateCommitId();
-
-    // Save the complete staged snapshot
-    vector<StagedFile> snapshot =
-        stagingArea.getStagedFiles();
-
-    // Create Commit
-    Commit commit(
-        id,
+    return createCommit(
         parentId,
-        -1,
         message,
         author,
-        timestamp,
-        snapshot
+        timestamp
     );
-
-    // Store Commit
-    commits.push_back(commit);
-
-    // Update current branch
-    branch->setCommitId(id);
-
-    // Keep the committed snapshot in staging
-    stagingArea.setFiles(snapshot);
-
-    return commit;
 }
 
 

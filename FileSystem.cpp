@@ -250,8 +250,10 @@ void FileSystem::gitAdd(
     StagingArea& stagingArea,
     const std::vector<StagedFile>& lastSnapshot)
 {
-    if (!isValidName(name))
-        throw std::runtime_error("Invalid file name.");
+    if (name.empty())
+    {
+        throw std::invalid_argument("File name cannot be empty!");
+    }
 
     std::string path = pwd();
 
@@ -260,25 +262,27 @@ void FileSystem::gitAdd(
 
     path += name;
 
-    File* file = getCurrentDirectory()->findFile(name);
+    Directory* current = getCurrentDirectory();
 
-    if (file != nullptr)
+    for (const File& file : current->getFiles())
     {
-        stagingArea.addFile(path, *file);
-        return;
+        if (file.getName() == name)
+        {
+            stagingArea.addFile(path, file);
+            return;
+        }
     }
 
-    // اگر فایل در آخرین کامیت وجود داشته،
-    // حذف آن را در Staging ثبت می‌کنیم.
-    for (const StagedFile& previous : lastSnapshot)
+    for (const StagedFile& oldFile : lastSnapshot)
     {
-        if (previous.path == path)
+        if (oldFile.path == path)
         {
             stagingArea.markDeleted(path);
             return;
         }
     }
 
+    throw std::runtime_error("File does not exist!");
 }
 
 
@@ -308,8 +312,7 @@ void FileSystem::gitAddAll(
             currentFiles.emplace_back(path, file);
         }
 
-        for (Directory& subDirectory :
-             directory->getDirectories())
+        for (Directory& subDirectory : directory->getDirectories())
         {
             std::string subPath = directoryPath;
 
@@ -330,18 +333,18 @@ void FileSystem::gitAddAll(
         currentDirectoryPath
     );
 
-    // اضافه کردن فایل‌های موجود در پوشه فعلی و زیرپوشه‌ها
-    for (const StagedFile& current : currentFiles)
-    {
-        stagingArea.addFile(current.path, current.file);
-    }
-
-    // بررسی فایل‌های حذف‌شده در محدوده فعلی
     std::string prefix = currentDirectoryPath;
 
     if (prefix != "/")
         prefix += "/";
 
+    // مرحله اول: اضافه کردن فایل‌های موجود
+    for (const StagedFile& current : currentFiles)
+    {
+        stagingArea.addFile(current.path, current.file);
+    }
+
+    // مرحله دوم: ثبت حذف فایل‌های قبلی
     for (const StagedFile& previous : lastSnapshot)
     {
         if (previous.path.find(prefix) != 0)
@@ -361,6 +364,44 @@ void FileSystem::gitAddAll(
         if (!exists)
         {
             stagingArea.markDeleted(previous.path);
+        }
+    }
+
+    // مرحله سوم: حذف فایل‌های جدیدی که قبلاً Stage شده‌اند
+    // اما دیگر در محیط کاری وجود ندارند
+    std::vector<StagedFile> stagedFiles =
+        stagingArea.getStagedFiles();
+
+    for (const StagedFile& staged : stagedFiles)
+    {
+        if (staged.path.find(prefix) != 0)
+            continue;
+
+        bool existsInWorking = false;
+
+        for (const StagedFile& current : currentFiles)
+        {
+            if (current.path == staged.path)
+            {
+                existsInWorking = true;
+                break;
+            }
+        }
+
+        bool existsInLastCommit = false;
+
+        for (const StagedFile& previous : lastSnapshot)
+        {
+            if (previous.path == staged.path)
+            {
+                existsInLastCommit = true;
+                break;
+            }
+        }
+
+        if (!existsInWorking && !existsInLastCommit)
+        {
+            stagingArea.resetFile(staged.path);
         }
     }
 }
@@ -383,21 +424,46 @@ void FileSystem::gitReset(
 
     path += name;
 
-    // حذف نسخه فعلی از Staging
-    stagingArea.resetFile(path);
+    bool existsInStage = false;
 
-    // بازگرداندن نسخه آخرین کامیت
+    for (const StagedFile& staged : stagingArea.getStagedFiles())
+    {
+        if (staged.path == path)
+        {
+            existsInStage = true;
+            break;
+        }
+    }
+
+    bool existsInDeleted = stagingArea.isDeleted(path);
+
+    bool existsInLastCommit = false;
+
     for (const StagedFile& previous : lastSnapshot)
     {
         if (previous.path == path)
         {
-            stagingArea.addFile(previous.path, previous.file);
-            return;
+            existsInLastCommit = true;
+            break;
         }
     }
 
-    // اگر فایل در آخرین کامیت وجود نداشته،
-    // از Staging حذف می‌شود.
+    if (!existsInStage && !existsInDeleted && !existsInLastCommit)
+        throw std::runtime_error("File is not staged.");
+
+    stagingArea.resetFile(path);
+
+    if (existsInLastCommit)
+    {
+        for (const StagedFile& previous : lastSnapshot)
+        {
+            if (previous.path == path)
+            {
+                stagingArea.addFile(previous.path, previous.file);
+                break;
+            }
+        }
+    }
 }
 
 
