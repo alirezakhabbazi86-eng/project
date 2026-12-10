@@ -289,15 +289,13 @@ void FileSystem::gitAdd(
 // اضافه کردن تمام فایل‌های پوشه فعلی و زیرپوشه‌ها
 
 
-void FileSystem::gitAddAll(
-    StagingArea& stagingArea,
-    const std::vector<StagedFile>& lastSnapshot)
+std::vector<StagedFile> FileSystem::getAllFiles() const
 {
-    std::vector<StagedFile> currentFiles;
+    std::vector<StagedFile> result;
 
     auto collectFiles =
         [&](auto&& self,
-            Directory* directory,
+            const Directory* directory,
             const std::string& directoryPath) -> void
     {
         for (const File& file : directory->getFiles())
@@ -309,10 +307,11 @@ void FileSystem::gitAddAll(
 
             path += file.getName();
 
-            currentFiles.emplace_back(path, file);
+            result.emplace_back(path, file);
         }
 
-        for (Directory& subDirectory : directory->getDirectories())
+        for (const Directory& subDirectory :
+             directory->getDirectories())
         {
             std::string subPath = directoryPath;
 
@@ -325,87 +324,10 @@ void FileSystem::gitAddAll(
         }
     };
 
-    const std::string currentDirectoryPath = pwd();
+    collectFiles(collectFiles, &root, "/");
 
-    collectFiles(
-        collectFiles,
-        getCurrentDirectory(),
-        currentDirectoryPath
-    );
-
-    std::string prefix = currentDirectoryPath;
-
-    if (prefix != "/")
-        prefix += "/";
-
-    // مرحله اول: اضافه کردن فایل‌های موجود
-    for (const StagedFile& current : currentFiles)
-    {
-        stagingArea.addFile(current.path, current.file);
-    }
-
-    // مرحله دوم: ثبت حذف فایل‌های قبلی
-    for (const StagedFile& previous : lastSnapshot)
-    {
-        if (previous.path.find(prefix) != 0)
-            continue;
-
-        bool exists = false;
-
-        for (const StagedFile& current : currentFiles)
-        {
-            if (current.path == previous.path)
-            {
-                exists = true;
-                break;
-            }
-        }
-
-        if (!exists)
-        {
-            stagingArea.markDeleted(previous.path);
-        }
-    }
-
-    // مرحله سوم: حذف فایل‌های جدیدی که قبلاً Stage شده‌اند
-    // اما دیگر در محیط کاری وجود ندارند
-    std::vector<StagedFile> stagedFiles =
-        stagingArea.getStagedFiles();
-
-    for (const StagedFile& staged : stagedFiles)
-    {
-        if (staged.path.find(prefix) != 0)
-            continue;
-
-        bool existsInWorking = false;
-
-        for (const StagedFile& current : currentFiles)
-        {
-            if (current.path == staged.path)
-            {
-                existsInWorking = true;
-                break;
-            }
-        }
-
-        bool existsInLastCommit = false;
-
-        for (const StagedFile& previous : lastSnapshot)
-        {
-            if (previous.path == staged.path)
-            {
-                existsInLastCommit = true;
-                break;
-            }
-        }
-
-        if (!existsInWorking && !existsInLastCommit)
-        {
-            stagingArea.resetFile(staged.path);
-        }
-    }
+    return result;
 }
-
 
 // بازگرداندن یک فایل به وضعیت آخرین کامیت
 

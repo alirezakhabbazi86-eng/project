@@ -1,5 +1,6 @@
 
 #include "Repository.h"
+#include <algorithm>
 
 #include <iostream>
 #include <stdexcept>
@@ -542,11 +543,21 @@ void Repository::status(const FileSystem& fileSystem) const
         }
     }
 
+    if (branch == nullptr)
+    {
+        throw runtime_error("Current branch does not exist!");
+    }
+
     const Commit* lastCommit = nullptr;
 
-    if (branch != nullptr && branch->getCommitId() != -1)
+    if (branch->getCommitId() != -1)
     {
         lastCommit = getCommitById(branch->getCommitId());
+
+        if (lastCommit == nullptr)
+        {
+            throw runtime_error("Last commit does not exist!");
+        }
     }
 
     vector<StagedFile> previous;
@@ -562,11 +573,11 @@ void Repository::status(const FileSystem& fileSystem) const
     vector<StagedFile> working =
         fileSystem.getAllFiles();
 
-    // Changes to be committed
-    cout << "\nChanges to be committed:\n";
+    vector<string> stagedChanges;
+    vector<string> unstagedChanges;
+    vector<string> untrackedFiles;
 
-    bool hasStaged = false;
-
+    // بررسی تغییرات آماده کامیت
     for (const StagedFile& file : staged)
     {
         bool found = false;
@@ -579,8 +590,9 @@ void Repository::status(const FileSystem& fileSystem) const
 
                 if (!(file.file == oldFile.file))
                 {
-                    cout << "  modified: " << file.path << endl;
-                    hasStaged = true;
+                    stagedChanges.push_back(
+                        "modified: " + file.path
+                    );
                 }
 
                 break;
@@ -589,72 +601,51 @@ void Repository::status(const FileSystem& fileSystem) const
 
         if (!found)
         {
-            cout << "  new file: " << file.path << endl;
-            hasStaged = true;
+            stagedChanges.push_back(
+                "new file: " + file.path
+            );
         }
     }
 
+    // فایل‌های حذف‌شده آماده کامیت
     for (const string& path : stagingArea.getDeletedPaths())
     {
-        cout << "  deleted: " << path << endl;
-        hasStaged = true;
+        stagedChanges.push_back(
+            "deleted: " + path
+        );
     }
 
-    if (!hasStaged)
-        cout << "  (none)" << endl;
-
-    // Changes not staged
-    cout << "\nChanges not staged for commit:\n";
-
-    bool hasUnstaged = false;
-
+    // بررسی تغییرات انجام‌شده ولی Stage نشده
     for (const StagedFile& file : staged)
     {
+        bool found = false;
+
         for (const StagedFile& current : working)
         {
             if (file.path == current.path)
             {
+                found = true;
+
                 if (!(file.file == current.file))
                 {
-                    cout << "  modified: " << file.path << endl;
-                    hasUnstaged = true;
+                    unstagedChanges.push_back(
+                        "modified: " + file.path
+                    );
                 }
 
                 break;
             }
         }
-    }
 
-    // Unstaged deletions
-    for (const StagedFile& file : staged)
-    {
-        bool exists = false;
-
-        for (const StagedFile& current : working)
+        if (!found)
         {
-            if (file.path == current.path)
-            {
-                exists = true;
-                break;
-            }
-        }
-
-        if (!exists &&
-            !stagingArea.isDeleted(file.path))
-        {
-            cout << "  deleted: " << file.path << endl;
-            hasUnstaged = true;
+            unstagedChanges.push_back(
+                "deleted: " + file.path
+            );
         }
     }
 
-    if (!hasUnstaged)
-        cout << "  (none)" << endl;
-
-    // Untracked files
-    cout << "\nUntracked files:\n";
-
-    bool hasUntracked = false;
-
+    // بررسی فایل‌های ناشناخته
     for (const StagedFile& current : working)
     {
         bool found = false;
@@ -670,13 +661,55 @@ void Repository::status(const FileSystem& fileSystem) const
 
         if (!found)
         {
-            cout << "  " << current.path << endl;
-            hasUntracked = true;
+            untrackedFiles.push_back(current.path);
         }
     }
 
-    if (!hasUntracked)
-        cout << "  (none)" << endl;
+    // مرتب‌سازی خروجی‌ها
+    sort(stagedChanges.begin(), stagedChanges.end());
+    sort(unstagedChanges.begin(), unstagedChanges.end());
+    sort(untrackedFiles.begin(), untrackedFiles.end());
+
+    // نمایش تغییرات آماده کامیت
+    if (!stagedChanges.empty())
+    {
+        cout << "\nChanges to be committed:\n";
+
+        for (const string& change : stagedChanges)
+        {
+            cout << "  " << change << endl;
+        }
+    }
+
+    // نمایش تغییرات Stage نشده
+    if (!unstagedChanges.empty())
+    {
+        cout << "\nChanges not staged for commit:\n";
+
+        for (const string& change : unstagedChanges)
+        {
+            cout << "  " << change << endl;
+        }
+    }
+
+    // نمایش فایل‌های ناشناخته
+    if (!untrackedFiles.empty())
+    {
+        cout << "\nUntracked files:\n";
+
+        for (const string& file : untrackedFiles)
+        {
+            cout << "  " << file << endl;
+        }
+    }
+
+    // وضعیت پاک
+    if (stagedChanges.empty() &&
+        unstagedChanges.empty() &&
+        untrackedFiles.empty())
+    {
+        cout << "nothing to commit, working tree clean" << endl;
+    }
 }
 
 
@@ -737,8 +770,12 @@ void Repository::log() const
         visited.push_back(id);
 
         cout << "--------------------------------" << endl;
-        cout << "Commit: " << commit->getId() << endl;
-        cout << "Parent: " << commit->getParentId() << endl;
+
+        cout << "Commit: "
+             << commit->getId() << endl;
+
+        cout << "Parent: "
+             << commit->getParentId() << endl;
 
         if (commit->getSecondParentId() != -1)
         {
@@ -746,15 +783,22 @@ void Repository::log() const
                  << commit->getSecondParentId() << endl;
         }
 
-        cout << "Author: " << commit->getAuthor() << endl;
-        cout << "Date: " << commit->getTimestamp() << endl;
-        cout << "Message: " << commit->getMessage() << endl;
+        cout << "Author: "
+             << commit->getAuthor() << endl;
 
+        cout << "Date: "
+             << commit->getTimestamp() << endl;
+
+        cout << "Message: "
+             << commit->getMessage() << endl;
+
+        // بررسی والد دوم
         if (commit->getSecondParentId() != -1)
         {
             pending.push_back(commit->getSecondParentId());
         }
 
+        // بررسی والد اول
         if (commit->getParentId() != -1)
         {
             pending.push_back(commit->getParentId());
