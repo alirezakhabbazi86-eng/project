@@ -58,6 +58,7 @@ int Repository::generateCommitId()
     return nextCommitId++;
 }
 
+
 Commit Repository::createCommit(
     int parentId,
     const string& message,
@@ -74,13 +75,6 @@ Commit Repository::createCommit(
         throw runtime_error("Commit message cannot be empty!");
     }
 
-    // بررسی خالی نبودن Stage
-    if (stagingArea.getStagedFiles().empty() &&
-        stagingArea.getDeletedPaths().empty())
-    {
-        throw runtime_error("Nothing to commit!");
-    }
-
     if (parentId != -1 &&
         getCommitById(parentId) == nullptr)
     {
@@ -92,6 +86,64 @@ Commit Repository::createCommit(
     if (branch == nullptr)
     {
         throw runtime_error("Current branch does not exist!");
+    }
+
+    // دریافت Snapshot کامیت والد
+    vector<StagedFile> previousSnapshot;
+
+    if (parentId != -1)
+    {
+        previousSnapshot =
+            getCommitById(parentId)->getSnapshot();
+    }
+
+    // دریافت فایل‌های فعلی Staging
+    const vector<StagedFile>& currentSnapshot =
+        stagingArea.getStagedFiles();
+
+    // بررسی وجود تغییر واقعی
+    bool hasChanges = false;
+
+    if (currentSnapshot.size() != previousSnapshot.size())
+    {
+        hasChanges = true;
+    }
+    else
+    {
+        for (const StagedFile& current : currentSnapshot)
+        {
+            bool found = false;
+
+            for (const StagedFile& previous : previousSnapshot)
+            {
+                if (current.path == previous.path)
+                {
+                    found = true;
+
+                    if (!(current.file == previous.file))
+                    {
+                        hasChanges = true;
+                    }
+
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                hasChanges = true;
+            }
+
+            if (hasChanges)
+            {
+                break;
+            }
+        }
+    }
+
+    if (!hasChanges)
+    {
+        throw runtime_error("Nothing to commit!");
     }
 
     string userName = userConfig.getUserName();
@@ -107,8 +159,7 @@ Commit Repository::createCommit(
 
     int id = generateCommitId();
 
-    vector<StagedFile> snapshot =
-        stagingArea.getStagedFiles();
+    vector<StagedFile> snapshot = currentSnapshot;
 
     Commit commit(
         id,
@@ -128,6 +179,7 @@ Commit Repository::createCommit(
 
     return commit;
 }
+
 Commit Repository::createCommit(
     const string& message,
     const string& author,
@@ -143,12 +195,7 @@ Commit Repository::createCommit(
         throw runtime_error("Commit message cannot be empty!");
     }
 
-    if (stagingArea.getStagedFiles().empty() &&
-        stagingArea.getDeletedPaths().empty())
-    {
-        throw runtime_error("Nothing to commit!");
-    }
-
+    
     Branch* branch = getBranchByName(currentBranch);
 
     if (branch == nullptr)
