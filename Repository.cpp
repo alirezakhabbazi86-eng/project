@@ -74,7 +74,15 @@ Commit Repository::createCommit(
         throw runtime_error("Commit message cannot be empty!");
     }
 
-    if (parentId != -1 && getCommitById(parentId) == nullptr)
+    // بررسی خالی نبودن Stage
+    if (stagingArea.getStagedFiles().empty() &&
+        stagingArea.getDeletedPaths().empty())
+    {
+        throw runtime_error("Nothing to commit!");
+    }
+
+    if (parentId != -1 &&
+        getCommitById(parentId) == nullptr)
     {
         throw runtime_error("Parent commit does not exist!");
     }
@@ -91,14 +99,16 @@ Commit Repository::createCommit(
 
     if (userName.empty() || userEmail.empty())
     {
-        throw runtime_error("Please configure user.name and user.email first!");
+        throw runtime_error(
+            "Please configure user.name and user.email first!");
     }
 
     string commitAuthor = userName + " <" + userEmail + ">";
 
     int id = generateCommitId();
 
-    vector<StagedFile> snapshot = stagingArea.getStagedFiles();
+    vector<StagedFile> snapshot =
+        stagingArea.getStagedFiles();
 
     Commit commit(
         id,
@@ -118,8 +128,6 @@ Commit Repository::createCommit(
 
     return commit;
 }
-
-
 Commit Repository::createCommit(
     const string& message,
     const string& author,
@@ -128,6 +136,17 @@ Commit Repository::createCommit(
     if (!initialized)
     {
         throw runtime_error("Repository is not initialized!");
+    }
+
+    if (message.empty())
+    {
+        throw runtime_error("Commit message cannot be empty!");
+    }
+
+    if (stagingArea.getStagedFiles().empty() &&
+        stagingArea.getDeletedPaths().empty())
+    {
+        throw runtime_error("Nothing to commit!");
     }
 
     Branch* branch = getBranchByName(currentBranch);
@@ -139,41 +158,6 @@ Commit Repository::createCommit(
 
     int parentId = branch->getCommitId();
 
-    // بررسی تغییرات نسبت به آخرین Commit
-    if (parentId != -1)
-    {
-        const Commit* parentCommit = getCommitById(parentId);
-
-        if (parentCommit != nullptr)
-        {
-            const vector<StagedFile>& staged =
-                stagingArea.getStagedFiles();
-
-            const vector<StagedFile>& previous =
-                parentCommit->getSnapshot();
-
-            bool same = staged.size() == previous.size();
-
-            if (same)
-            {
-                for (size_t i = 0; i < staged.size(); ++i)
-                {
-                    if (!(staged[i] == previous[i]))
-                    {
-                        same = false;
-                        break;
-                    }
-                }
-            }
-
-            if (same &&
-                stagingArea.getDeletedPaths().empty())
-            {
-                throw runtime_error("Nothing to commit!");
-            }
-        }
-    }
-
     return createCommit(
         parentId,
         message,
@@ -181,7 +165,6 @@ Commit Repository::createCommit(
         timestamp
     );
 }
-
 
 // Get last created commit
 const Commit* Repository::getLastCommit() const
