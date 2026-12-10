@@ -78,7 +78,6 @@ void gitAddAll(
     StagingArea& stagingArea,
     const std::vector<StagedFile>& lastSnapshot
 );
-Directory* resolveDirectory(const std::vector<std::string>& path);
 const Directory* resolveDirectory(
     const std::vector<std::string>& path) const;
 };

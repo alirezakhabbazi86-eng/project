@@ -163,7 +163,9 @@ void FileSystem::createFile(const std::string& name)
     Directory* current = getCurrentDirectory();
 
     if (current->findFile(name) != nullptr)
-        return;
+    {
+        throw std::runtime_error("File already exists.");
+    }
 
     current->addFile(File(name));
 }
@@ -389,46 +391,35 @@ void FileSystem::gitReset(
 }
 
 
-std::vector<StagedFile> FileSystem::getAllFiles() const
+void FileSystem::gitAddAll(
+    StagingArea& stagingArea,
+    const std::vector<StagedFile>& lastSnapshot)
 {
-    std::vector<StagedFile> result;
+    std::vector<StagedFile> currentFiles = getAllFiles();
 
-    auto collectFiles =
-        [&](auto&& self,
-            const Directory* directory,
-            const std::string& directoryPath) -> void
+    // اضافه کردن و به‌روزرسانی فایل‌های موجود
+    for (const StagedFile& file : currentFiles)
     {
-        for (const File& file : directory->getFiles())
+        stagingArea.addFile(file.path, file.file);
+    }
+
+    // شناسایی فایل‌های حذف‌شده
+    for (const StagedFile& oldFile : lastSnapshot)
+    {
+        bool exists = false;
+
+        for (const StagedFile& currentFile : currentFiles)
         {
-            std::string path = directoryPath;
-
-            if (path != "/")
-                path += "/";
-
-            path += file.getName();
-
-            result.emplace_back(path, file);
+            if (currentFile.path == oldFile.path)
+            {
+                exists = true;
+                break;
+            }
         }
 
-        for (const Directory& subDirectory :
-             directory->getDirectories())
+        if (!exists)
         {
-            std::string subPath = directoryPath;
-
-            if (subPath != "/")
-                subPath += "/";
-
-            subPath += subDirectory.getName();
-
-            self(self, &subDirectory, subPath);
+            stagingArea.markDeleted(oldFile.path);
         }
-    };
-
-    collectFiles(
-        collectFiles,
-        resolveDirectory(currentPath),
-        pwd()
-    );
-
-    return result;
+    }
 }

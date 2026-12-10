@@ -58,81 +58,65 @@ int Repository::generateCommitId()
     return nextCommitId++;
 }
 
-// Create Commit with parent ID
 Commit Repository::createCommit(
+    int parentId,
     const string& message,
     const string& author,
     const string& timestamp)
 {
     if (!initialized)
-        throw runtime_error("Repository is not initialized!");
-
-    // بررسی نام و ایمیل
-    if (userConfig.getUserName().empty() ||
-        userConfig.getUserEmail().empty())
     {
-        throw runtime_error(
-            "Please configure user.name and user.email first!"
-        );
+        throw runtime_error("Repository is not initialized!");
+    }
+
+    if (message.empty())
+    {
+        throw runtime_error("Commit message cannot be empty!");
+    }
+
+    if (parentId != -1 && getCommitById(parentId) == nullptr)
+    {
+        throw runtime_error("Parent commit does not exist!");
     }
 
     Branch* branch = getBranchByName(currentBranch);
 
     if (branch == nullptr)
-        throw runtime_error("Current branch does not exist!");
-
-    int parentId = branch->getCommitId();
-
-    // بررسی تغییرات نسبت به آخرین Commit
-    if (parentId != -1)
     {
-        const Commit* parentCommit = getCommitById(parentId);
-
-        if (parentCommit == nullptr)
-            throw runtime_error("Parent commit does not exist!");
-
-        const vector<StagedFile>& staged =
-            stagingArea.getStagedFiles();
-
-        const vector<StagedFile>& previous =
-            parentCommit->getSnapshot();
-
-        bool same = staged.size() == previous.size();
-
-        if (same)
-        {
-            for (const StagedFile& oldFile : previous)
-            {
-                bool found = false;
-
-                for (const StagedFile& newFile : staged)
-                {
-                    if (oldFile.path == newFile.path &&
-                        oldFile.file == newFile.file)
-                    {
-                        found = true;
-                        break;
-                    }
-                }
-
-                if (!found)
-                {
-                    same = false;
-                    break;
-                }
-            }
-        }
-
-        if (same && stagingArea.getDeletedPaths().empty())
-            throw runtime_error("Nothing to commit!");
+        throw runtime_error("Current branch does not exist!");
     }
 
-    return createCommit(
+    string userName = userConfig.getUserName();
+    string userEmail = userConfig.getUserEmail();
+
+    if (userName.empty() || userEmail.empty())
+    {
+        throw runtime_error("Please configure user.name and user.email first!");
+    }
+
+    string commitAuthor = userName + " <" + userEmail + ">";
+
+    int id = generateCommitId();
+
+    vector<StagedFile> snapshot = stagingArea.getStagedFiles();
+
+    Commit commit(
+        id,
         parentId,
+        -1,
         message,
-        author,
-        timestamp
+        commitAuthor,
+        timestamp,
+        snapshot
     );
+
+    commits.push_back(commit);
+
+    branch->setCommitId(id);
+
+    stagingArea.setFiles(snapshot);
+
+    return commit;
 }
 
 
