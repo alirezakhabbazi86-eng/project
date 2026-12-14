@@ -79,6 +79,9 @@ bool deleteBranch(const string& name);
     
     void log() const;
     bool isAncestor(int ancestorId, int commitId) const;
+
+    //fastforward
+   bool fastForwardMerge(const string& branchName,FileSystem& fileSystem); 
 };
 
 #endif

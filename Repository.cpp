@@ -62,6 +62,7 @@ int Repository::generateCommitId()
 
 
 
+
 Commit Repository::createCommit(
     int parentId,
     const string& message,
@@ -84,7 +85,7 @@ Commit Repository::createCommit(
         throw runtime_error("Parent commit does not exist!");
     }
 
-    // در حالت عادی باید Branch وجود داشته باشد.
+    // بررسی Branch یا Detached HEAD
     Branch* branch = nullptr;
 
     if (!detachedHead)
@@ -111,20 +112,59 @@ Commit Repository::createCommit(
             getCommitById(parentId)->getSnapshot();
     }
 
-    // دریافت فایل‌های فعلی Staging
-    const vector<StagedFile>& currentSnapshot =
-        stagingArea.getStagedFiles();
+    // شروع Snapshot جدید با فایل‌های کامیت قبلی
+    vector<StagedFile> snapshot = previousSnapshot;
+
+    // اعمال فایل‌های اضافه‌شده یا تغییرکرده
+    for (const StagedFile& stagedFile :
+         stagingArea.getStagedFiles())
+    {
+        bool found = false;
+
+        for (StagedFile& currentFile : snapshot)
+        {
+            if (currentFile.path == stagedFile.path)
+            {
+                currentFile = stagedFile;
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            snapshot.push_back(stagedFile);
+        }
+    }
+
+    // حذف فایل‌های علامت‌گذاری‌شده برای حذف
+    for (const string& deletedPath :
+         stagingArea.getDeletedPaths())
+    {
+        for (auto it = snapshot.begin();
+             it != snapshot.end();)
+        {
+            if (it->path == deletedPath)
+            {
+                it = snapshot.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
 
     // بررسی وجود تغییر واقعی
     bool hasChanges = false;
 
-    if (currentSnapshot.size() != previousSnapshot.size())
+    if (snapshot.size() != previousSnapshot.size())
     {
         hasChanges = true;
     }
     else
     {
-        for (const StagedFile& current : currentSnapshot)
+        for (const StagedFile& current : snapshot)
         {
             bool found = false;
 
@@ -173,10 +213,10 @@ Commit Repository::createCommit(
     string commitAuthor =
         userName + " <" + userEmail + ">";
 
+    // تولید شناسه کامیت
     int id = generateCommitId();
 
-    vector<StagedFile> snapshot = currentSnapshot;
-
+    // ساخت کامیت جدید
     Commit commit(
         id,
         parentId,
@@ -199,10 +239,12 @@ Commit Repository::createCommit(
         branch->setCommitId(id);
     }
 
+    // پاک‌سازی تغییرات Staging
     stagingArea.setFiles(snapshot);
 
     return commit;
 }
+
 
 
 
@@ -938,3 +980,121 @@ void Repository::log() const
     cout << "--------------------------------" << endl;
 }
 
+bool Repository::fastForwardMerge(
+    const string& branchName,
+    FileSystem& fileSystem)
+{
+    if (!initialized)
+        throw runtime_error("Repository is not initialized.");
+
+    if (detachedHead)
+        throw runtime_error("Cannot merge while HEAD is detached.");
+
+    Branch* targetBranch = getBranchByName(branchName);
+
+    if (targetBranch == nullptr)
+        throw runtime_error("Branch does not exist.");
+
+    if (branchName == currentBranch)
+        throw runtime_error("Cannot merge the current branch into itself.");
+
+    int currentCommitId = getCurrentCommitId();
+    int targetCommitId = targetBranch->getCommitId();
+
+    if (targetCommitId == -1)
+        throw runtime_error("Target branch has no commits.");
+
+    if (currentCommitId == targetCommitId)
+        return true;
+
+    if (!isAncestor(currentCommitId, targetCommitId))
+        return false;
+
+    const Commit* currentCommit =
+        getCommitById(currentCommitId);
+
+    const Commit* targetCommit =
+        getCommitById(targetCommitId);
+
+    if (targetCommit == nullptr)
+        throw runtime_error("Target commit does not exist.");
+
+    // گرفتن Snapshot کامیت فعلی
+    vector<StagedFile> currentSnapshot;
+
+    if (currentCommit != nullptr)
+        currentSnapshot = currentCommit->getSnapshot();
+
+    // دریافت فایل‌های فعلی Workspace
+    vector<StagedFile> workingFiles =
+        fileSystem.getAllFilesFromRoot();
+
+    // دریافت فایل‌های Staging Area
+    vector<StagedFile> stagedFiles =
+        stagingArea.getStagedFiles();
+
+    // مقایسه دو Snapshot
+    auto sameSnapshot = [](
+        const vector<StagedFile>& first,
+        const vector<StagedFile>& second)
+    {
+        if (first.size() != second.size())
+            return false;
+
+        for (const StagedFile& file1 : first)
+        {
+            bool found = false;
+
+            for (const StagedFile& file2 : second)
+            {
+                if (file1.path == file2.path &&
+                    file1.file == file2.file)
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+                return false;
+        }
+
+        return true;
+    };
+
+    // بررسی تغییرات ثبت‌نشده Workspace
+    if (!sameSnapshot(currentSnapshot, workingFiles))
+    {
+        throw runtime_error(
+            "You have uncommitted changes in working directory."
+        );
+    }
+
+    // بررسی تغییرات Staging Area
+    if (!sameSnapshot(currentSnapshot, stagedFiles) ||
+        !stagingArea.getDeletedPaths().empty())
+    {
+        throw runtime_error(
+            "You have staged changes. Commit or reset them first."
+        );
+    }
+
+    // به‌روزرسانی Workspace
+    fileSystem.restoreSnapshot(
+        currentSnapshot,
+        targetCommit->getSnapshot()
+    );
+
+    // به‌روزرسانی Staging Area
+    stagingArea.setFiles(targetCommit->getSnapshot());
+
+    // انتقال شاخه فعلی به کامیت مقصد
+    Branch* current = getBranchByName(currentBranch);
+
+    if (current == nullptr)
+        throw runtime_error("Current branch does not exist.");
+
+    current->setCommitId(targetCommitId);
+
+    return true;
+}
