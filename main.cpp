@@ -42,28 +42,34 @@ string removeQuotes(const string& text)
     return result;
 }
 
-// دریافت Snapshot آخرین کامیت شاخه فعلی
+// پیدا کردن فایل بر اساس مسیر
+const StagedFile* findFileByPath(
+    const vector<StagedFile>& files,
+    const string& path)
+{
+    for (const StagedFile& item : files)
+    {
+        if (item.path == path)
+            return &item;
+    }
 
+    return nullptr;
+}
+
+// دریافت Snapshot آخرین کامیت شاخه فعلی
 vector<StagedFile> getLastSnapshot(Repository& repo)
 {
     vector<StagedFile> snapshot;
 
-    // دریافت شناسه Commit جاری
     int commitId = repo.getCurrentCommitId();
 
     if (commitId == -1)
-    {
         return snapshot;
-    }
 
-    // پیدا کردن Commit
-    const Commit* commit =
-        repo.getCommitById(commitId);
+    const Commit* commit = repo.getCommitById(commitId);
 
     if (commit != nullptr)
-    {
         snapshot = commit->getSnapshot();
-    }
 
     return snapshot;
 }
@@ -205,7 +211,7 @@ int main()
                 }
             }
 
-            // git commands
+            // دستورات Git
             else if (command == "git")
             {
                 size_t gitSpace = arguments.find(' ');
@@ -287,6 +293,138 @@ int main()
 
                         cout << "Changes added to staging area."
                              << endl;
+                    }
+
+                    // git diff
+                    else if (gitCommand == "diff")
+                    {
+                        // نسخه پایه: آخرین Snapshot کامیت
+                        vector<StagedFile> stagingFiles = snapshot;
+
+                        // دریافت فایل‌های Staging Area
+                        vector<StagedFile> stagedFiles =
+                            repo.getStagingArea().getStagedFiles();
+
+                        // اعمال تغییرات Staging روی نسخه پایه
+                        for (const StagedFile& staged : stagedFiles)
+                        {
+                            bool found = false;
+
+                            for (StagedFile& item : stagingFiles)
+                            {
+                                if (item.path == staged.path)
+                                {
+                                    item.file = staged.file;
+                                    found = true;
+                                    break;
+                                }
+                            }
+
+                            if (!found)
+                                stagingFiles.push_back(staged);
+                        }
+
+                        // اعمال حذف‌های ثبت‌شده در Staging Area
+                        const vector<string>& deletedPaths =
+                            repo.getStagingArea().getDeletedPaths();
+
+                        for (const string& deletedPath : deletedPaths)
+                        {
+                            for (size_t i = 0; i < stagingFiles.size(); i++)
+                            {
+                                if (stagingFiles[i].path == deletedPath)
+                                {
+                                    stagingFiles.erase(
+                                        stagingFiles.begin() + i
+                                    );
+
+                                    break;
+                                }
+                            }
+                        }
+
+                        // دریافت فایل‌های فعلی Workspace
+                        vector<StagedFile> currentFiles =
+                            fileSystem.getAllFilesFromRoot();
+
+                        bool hasDifference = false;
+
+                        // مقایسه فایل‌های Staging با Workspace
+                        for (const StagedFile& staged : stagingFiles)
+                        {
+                            const StagedFile* current =
+                                findFileByPath(
+                                    currentFiles,
+                                    staged.path
+                                );
+
+                            // فایل از Workspace حذف شده است
+                            if (current == nullptr)
+                            {
+                                cout << "--- "
+                                     << staged.path << endl;
+
+                                for (const string& line :
+                                     staged.file.getContent())
+                                {
+                                    cout << "-" << line << endl;
+                                }
+
+                                hasDifference = true;
+                            }
+                            else
+                            {
+                                vector<string> oldLines =
+                                    staged.file.getContent();
+
+                                vector<string> newLines =
+                                    current->file.getContent();
+
+                                // محتوای فایل تغییر کرده است
+                                if (oldLines != newLines)
+                                {
+                                    cout << "Diff: "
+                                         << staged.path << endl;
+
+                                    Diff::compare(
+                                        oldLines,
+                                        newLines
+                                    );
+
+                                    hasDifference = true;
+                                }
+                            }
+                        }
+
+                        // بررسی فایل‌های جدید Workspace
+                        for (const StagedFile& current : currentFiles)
+                        {
+                            const StagedFile* staged =
+                                findFileByPath(
+                                    stagingFiles,
+                                    current.path
+                                );
+
+                            // فایل در Staging وجود ندارد
+                            if (staged == nullptr)
+                            {
+                                cout << "+++ "
+                                     << current.path << endl;
+
+                                for (const string& line :
+                                     current.file.getContent())
+                                {
+                                    cout << "+" << line << endl;
+                                }
+
+                                hasDifference = true;
+                            }
+                        }
+
+                        if (!hasDifference)
+                        {
+                            cout << "No differences found." << endl;
+                        }
                     }
 
                     // git reset
@@ -373,8 +511,6 @@ int main()
                                 throw runtime_error(
                                     "Branch not found or cannot be deleted!");
                             }
-
-                            
                         }
                         else
                         {
@@ -385,53 +521,49 @@ int main()
                         }
                     }
 
-                    
-// git checkout
-// git checkout
-else if (gitCommand == "checkout")
-{
-    if (gitArguments.empty())
-    {
-        throw runtime_error(
-            "Checkout target cannot be empty!");
-    }
+                    // git checkout
+                    else if (gitCommand == "checkout")
+                    {
+                        if (gitArguments.empty())
+                        {
+                            throw runtime_error(
+                                "Checkout target cannot be empty!");
+                        }
 
-    // ذخیره وضعیت فایل‌های قبل از checkout
-    vector<StagedFile> previousSnapshot =
-        getLastSnapshot(repo);
+                        // ذخیره وضعیت قبل از checkout
+                        vector<StagedFile> previousSnapshot =
+                            getLastSnapshot(repo);
 
-    // تغییر HEAD یا شاخه
-    if (!repo.checkout(gitArguments))
-    {
-        throw runtime_error(
-            "Branch or commit not found!");
-    }
+                        // تغییر HEAD یا شاخه
+                        if (!repo.checkout(gitArguments))
+                        {
+                            throw runtime_error(
+                                "Branch or commit not found!");
+                        }
 
-    // دریافت Snapshot کامیت مقصد
-    vector<StagedFile> targetSnapshot =
-        getLastSnapshot(repo);
+                        // دریافت Snapshot مقصد
+                        vector<StagedFile> targetSnapshot =
+                            getLastSnapshot(repo);
 
-    // بازگردانی فایل‌های پوشه کاری
-    fileSystem.restoreSnapshot(
-        previousSnapshot,
-        targetSnapshot
-    );
+                        // بازگردانی فایل‌های Workspace
+                        fileSystem.restoreSnapshot(
+                            previousSnapshot,
+                            targetSnapshot
+                        );
 
-    // نمایش نتیجه
-    if (repo.isDetachedHead())
-    {
-        cout << "HEAD is now at "
-             << repo.getCurrentCommitId()
-             << " (Detached HEAD)." << endl;
-    }
-    else
-    {
-        cout << "Switched to branch '"
-             << repo.getCurrentBranch()
-             << "'." << endl;
-    }
-}
-
+                        if (repo.isDetachedHead())
+                        {
+                            cout << "HEAD is now at "
+                                 << repo.getCurrentCommitId()
+                                 << " (Detached HEAD)." << endl;
+                        }
+                        else
+                        {
+                            cout << "Switched to branch '"
+                                 << repo.getCurrentBranch()
+                                 << "'." << endl;
+                        }
+                    }
 
                     else
                     {
