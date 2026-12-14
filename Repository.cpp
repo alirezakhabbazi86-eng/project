@@ -1,6 +1,6 @@
 
 #include "Repository.h"
-#include <algorithm>
+
 
 #include <iostream>
 #include <stdexcept>
@@ -76,6 +76,11 @@ Commit Repository::createCommit(
     {
         throw runtime_error("Repository is not initialized!");
     }
+    if (mergeInProgress)
+{
+    throw runtime_error(
+        "Cannot create a normal commit while a merge is in progress.");
+}
 
     if (message.empty())
     {
@@ -487,7 +492,11 @@ bool Repository::checkout(const string& branchName)
     {
         throw runtime_error("Repository is not initialized!");
     }
-
+      if (mergeInProgress)
+{
+    throw runtime_error(
+        "Cannot checkout while a merge is in progress.");
+}
     if (branchName.empty())
     {
         throw runtime_error("Checkout target cannot be empty!");
@@ -988,6 +997,12 @@ bool Repository::fastForwardMerge(
 {
     if (!initialized)
         throw runtime_error("Repository is not initialized.");
+if (mergeInProgress)
+{
+    throw runtime_error(
+        "Another merge is already in progress.");
+}
+
 
     if (detachedHead)
         throw runtime_error("Cannot merge while HEAD is detached.");
@@ -1005,9 +1020,14 @@ bool Repository::fastForwardMerge(
 
     if (targetCommitId == -1)
         throw runtime_error("Target branch has no commits.");
-
+    if (currentCommitId == -1)
+{
+    throw runtime_error(
+        "Current branch has no commits.");
+}
     if (currentCommitId == targetCommitId)
         return true;
+     
 
     if (!isAncestor(currentCommitId, targetCommitId))
         return false;
@@ -1036,33 +1056,7 @@ bool Repository::fastForwardMerge(
         stagingArea.getStagedFiles();
 
     // مقایسه دو Snapshot
-    auto sameSnapshot = [](
-        const vector<StagedFile>& first,
-        const vector<StagedFile>& second)
-    {
-        if (first.size() != second.size())
-            return false;
-
-        for (const StagedFile& file1 : first)
-        {
-            bool found = false;
-
-            for (const StagedFile& file2 : second)
-            {
-                if (file1.path == file2.path &&
-                    file1.file == file2.file)
-                {
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found)
-                return false;
-        }
-
-        return true;
-    };
+    
 
     // بررسی تغییرات ثبت‌نشده Workspace
     if (!sameSnapshot(currentSnapshot, workingFiles))
@@ -1081,24 +1075,28 @@ bool Repository::fastForwardMerge(
         );
     }
 
-    // به‌روزرسانی Workspace
-    fileSystem.restoreSnapshot(
-        currentSnapshot,
-        targetCommit->getSnapshot()
-    );
+   // بررسی وجود شاخه فعلی قبل از تغییر Workspace
+Branch* current = getBranchByName(currentBranch);
 
-    // به‌روزرسانی Staging Area
-    stagingArea.setFiles(targetCommit->getSnapshot());
+if (current == nullptr)
+{
+    throw runtime_error("Current branch does not exist.");
+}
 
-    // انتقال شاخه فعلی به کامیت مقصد
-    Branch* current = getBranchByName(currentBranch);
+// به‌روزرسانی Workspace
+fileSystem.restoreSnapshot(
+    currentSnapshot,
+    targetCommit->getSnapshot()
+);
 
-    if (current == nullptr)
-        throw runtime_error("Current branch does not exist.");
+// به‌روزرسانی Staging Area
+stagingArea.setFiles(targetCommit->getSnapshot());
 
-    current->setCommitId(targetCommitId);
+// انتقال شاخه فعلی به Commit مقصد
+current->setCommitId(targetCommitId);
 
-    return true;
+return true;
+
 }
 void Repository::collectAncestors(
     int startId,
@@ -1596,6 +1594,13 @@ bool Repository::threeWayMerge(
         throw runtime_error(
             "Both branches must have commits.");
     }
+    // Check whether target branch is already merged
+if (isAncestor(targetCommitId, currentCommitId))
+{
+    cout << "Already up to date." << endl;
+    return true;
+}
+
 
     // Get current commit
     const Commit* currentCommit =
@@ -1972,6 +1977,41 @@ bool Repository::continueMerge(
     mergeTargetSnapshot.clear();
     pendingMergeSnapshot.clear();
     conflictPaths.clear();
+
+    return true;
+}
+bool Repository::isMergeInProgress() const
+{
+    return mergeInProgress;
+}
+bool Repository::sameSnapshot(
+    const vector<StagedFile>& first,
+    const vector<StagedFile>& second) const
+{
+    if (first.size() != second.size())
+    {
+        return false;
+    }
+
+    for (const StagedFile& file1 : first)
+    {
+        bool found = false;
+
+        for (const StagedFile& file2 : second)
+        {
+            if (file1.path == file2.path &&
+                file1.file == file2.file)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            return false;
+        }
+    }
 
     return true;
 }

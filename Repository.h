@@ -42,6 +42,12 @@ int findMergeBase(
 ) const;
     bool detachedHead;
 int detachedCommitId;
+
+
+bool sameSnapshot(
+    const vector<StagedFile>& first,
+    const vector<StagedFile>& second) const;
+
 // Merge Conflict Management
 bool mergeInProgress;
 
@@ -150,6 +156,7 @@ bool continueMerge(
     const string& timestamp,
     FileSystem& fileSystem
 );
+bool isMergeInProgress() const;
 };
 
 #endif

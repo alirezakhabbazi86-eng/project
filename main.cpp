@@ -674,8 +674,14 @@ int main()
 
                                 if (threeWayMerged)
                                 {
-                                    cout << "Merge completed successfully."
-                                         << endl;
+                                    int newCommitId =
+                                        repo.getCurrentCommitId();
+
+                                    if (previousCommitId != newCommitId)
+                                    {
+                                        cout << "Merge completed successfully."
+                                             << endl;
+                                    }
                                 }
                             }
                         }
