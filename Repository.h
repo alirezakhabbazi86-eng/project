@@ -26,6 +26,20 @@ private:
     StagingArea stagingArea;
 
     bool branchExists(const string& name) const;
+   void collectAncestors(
+    int startId,
+    vector<int>& ancestors
+) const;
+
+int getAncestorDistance(
+    int startId,
+    int targetId
+) const;
+
+int findMergeBase(
+    int firstCommitId,
+    int secondCommitId
+) const;
     bool detachedHead;
 int detachedCommitId;
 
@@ -82,6 +96,15 @@ bool deleteBranch(const string& name);
 
     //fastforward
    bool fastForwardMerge(const string& branchName,FileSystem& fileSystem); 
+
+   Commit createMergeCommit(
+    int parentId,
+    int secondParentId,
+    const string& message,
+    const string& author,
+    const string& timestamp,
+    const vector<StagedFile>& snapshot
+);
 };
 
 #endif

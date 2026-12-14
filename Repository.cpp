@@ -606,9 +606,7 @@ bool Repository::deleteBranch(const string& name)
 }
 
 // Check Commit Ancestry
-bool Repository::isAncestor(
-    int ancestorId,
-    int commitId) const
+bool Repository::isAncestor(int ancestorId, int commitId) const
 {
     if (ancestorId == -1 || commitId == -1)
     {
@@ -669,6 +667,7 @@ bool Repository::isAncestor(
 
     return false;
 }
+
 
 // UserConfig functions
 UserConfig& Repository::getUserConfig()
@@ -1097,4 +1096,281 @@ bool Repository::fastForwardMerge(
     current->setCommitId(targetCommitId);
 
     return true;
+}
+void Repository::collectAncestors(
+    int startId,
+    vector<int>& ancestors) const
+{
+    if (getCommitById(startId) == nullptr)
+    {
+        return;
+    }
+
+    vector<int> pending;
+    pending.push_back(startId);
+
+    while (!pending.empty())
+    {
+        int currentId = pending.back();
+        pending.pop_back();
+
+        bool alreadyVisited = false;
+
+        for (int id : ancestors)
+        {
+            if (id == currentId)
+            {
+                alreadyVisited = true;
+                break;
+            }
+        }
+
+        if (alreadyVisited)
+        {
+            continue;
+        }
+
+        ancestors.push_back(currentId);
+
+        const Commit* commit = getCommitById(currentId);
+
+        if (commit == nullptr)
+        {
+            continue;
+        }
+
+        int parent1 = commit->getParentId();
+        int parent2 = commit->getSecondParentId();
+
+        if (parent1 != -1)
+        {
+            pending.push_back(parent1);
+        }
+
+        if (parent2 != -1)
+        {
+            pending.push_back(parent2);
+        }
+    }
+}
+int Repository::getAncestorDistance(
+    int startId,
+    int targetId) const
+{
+    if (getCommitById(startId) == nullptr ||
+        getCommitById(targetId) == nullptr)
+    {
+        return -1;
+    }
+
+    vector<int> pendingIds;
+    vector<int> pendingDistances;
+    vector<int> visited;
+
+    pendingIds.push_back(startId);
+    pendingDistances.push_back(0);
+
+    int index = 0;
+
+    while (index < pendingIds.size())
+    {
+        int currentId = pendingIds[index];
+        int currentDistance = pendingDistances[index];
+
+        index++;
+
+        if (currentId == targetId)
+        {
+            return currentDistance;
+        }
+
+        bool alreadyVisited = false;
+
+        for (int id : visited)
+        {
+            if (id == currentId)
+            {
+                alreadyVisited = true;
+                break;
+            }
+        }
+
+        if (alreadyVisited)
+        {
+            continue;
+        }
+
+        visited.push_back(currentId);
+
+        const Commit* commit = getCommitById(currentId);
+
+        if (commit == nullptr)
+        {
+            continue;
+        }
+
+        int parent1 = commit->getParentId();
+        int parent2 = commit->getSecondParentId();
+
+        if (parent1 != -1)
+        {
+            pendingIds.push_back(parent1);
+            pendingDistances.push_back(currentDistance + 1);
+        }
+
+        if (parent2 != -1)
+        {
+            pendingIds.push_back(parent2);
+            pendingDistances.push_back(currentDistance + 1);
+        }
+    }
+
+    return -1;
+}
+int Repository::findMergeBase(
+    int firstCommitId,
+    int secondCommitId) const
+{
+    if (getCommitById(firstCommitId) == nullptr ||
+        getCommitById(secondCommitId) == nullptr)
+    {
+        return -1;
+    }
+
+    vector<int> firstAncestors;
+
+    collectAncestors(
+        firstCommitId,
+        firstAncestors
+    );
+
+    int bestCommitId = -1;
+    int bestTotalDistance = -1;
+    int bestMaxDistance = -1;
+
+    for (int candidateId : firstAncestors)
+    {
+        if (!isAncestor(candidateId, secondCommitId))
+        {
+            continue;
+        }
+
+        int firstDistance = getAncestorDistance(
+            firstCommitId,
+            candidateId
+        );
+
+        int secondDistance = getAncestorDistance(
+            secondCommitId,
+            candidateId
+        );
+
+        if (firstDistance == -1 ||
+            secondDistance == -1)
+        {
+            continue;
+        }
+
+        int totalDistance =
+            firstDistance + secondDistance;
+
+        int maxDistance = firstDistance;
+
+        if (secondDistance > maxDistance)
+        {
+            maxDistance = secondDistance;
+        }
+
+        if (bestCommitId == -1 ||
+            totalDistance < bestTotalDistance ||
+            (totalDistance == bestTotalDistance &&
+             maxDistance < bestMaxDistance))
+        {
+            bestCommitId = candidateId;
+            bestTotalDistance = totalDistance;
+            bestMaxDistance = maxDistance;
+        }
+    }
+
+    return bestCommitId;
+}
+Commit Repository::createMergeCommit(
+    int parentId,
+    int secondParentId,
+    const string& message,
+    const string& author,
+    const string& timestamp,
+    const vector<StagedFile>& snapshot)
+{
+    if (!initialized)
+    {
+        throw runtime_error(
+            "Repository is not initialized!");
+    }
+
+    if (message.empty())
+    {
+        throw runtime_error(
+            "Commit message cannot be empty!");
+    }
+
+    if (parentId == -1 ||
+        secondParentId == -1)
+    {
+        throw runtime_error(
+            "Merge commit must have two parents!");
+    }
+
+    if (getCommitById(parentId) == nullptr ||
+        getCommitById(secondParentId) == nullptr)
+    {
+        throw runtime_error(
+            "Parent commit does not exist!");
+    }
+
+    if (detachedHead)
+    {
+        throw runtime_error(
+            "Cannot create merge commit in detached HEAD!");
+    }
+
+    Branch* branch = getBranchByName(currentBranch);
+
+    if (branch == nullptr)
+    {
+        throw runtime_error(
+            "Current branch does not exist!");
+    }
+
+    string userName = userConfig.getUserName();
+    string userEmail = userConfig.getUserEmail();
+
+    if (userName.empty() || userEmail.empty())
+    {
+        throw runtime_error(
+            "Please configure user.name and user.email first!");
+    }
+
+    string commitAuthor =
+        userName + " <" + userEmail + ">";
+
+    int id = generateCommitId();
+
+    Commit commit(
+        id,
+        parentId,
+        secondParentId,
+        message,
+        commitAuthor,
+        timestamp,
+        snapshot
+    );
+
+    commits.push_back(commit);
+
+    branch->setCommitId(id);
+
+    stagingArea.setFiles(snapshot);
+
+    return commit;
 }
