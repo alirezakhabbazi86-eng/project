@@ -14,6 +14,9 @@ Repository::Repository()
     currentBranch = "";
     detachedHead = false;
 detachedCommitId = -1;
+mergeInProgress = false;
+mergeTargetCommitId = -1;
+mergeMessage = "";
 }
 
 // Initialize Repository
@@ -1373,4 +1376,602 @@ Commit Repository::createMergeCommit(
     stagingArea.setFiles(snapshot);
 
     return commit;
+}
+const StagedFile* Repository::findFileInSnapshot(
+    const vector<StagedFile>& snapshot,
+    const string& path) const
+{
+    for (const StagedFile& file : snapshot)
+    {
+        if (file.path == path)
+        {
+            return &file;
+        }
+    }
+
+    return nullptr;
+}
+bool Repository::buildMergedSnapshot(
+    const vector<StagedFile>& baseSnapshot,
+    const vector<StagedFile>& currentSnapshot,
+    const vector<StagedFile>& targetSnapshot,
+    vector<StagedFile>& mergedSnapshot,
+    vector<string>& conflictPaths
+) const
+{ mergedSnapshot.clear();
+conflictPaths.clear();
+    mergedSnapshot.clear();
+
+    vector<string> allPaths;
+
+    // جمع‌آوری مسیرهای موجود در Base
+    for (const StagedFile& file : baseSnapshot)
+    {
+        allPaths.push_back(file.path);
+    }
+
+    // جمع‌آوری مسیرهای موجود در Current
+    for (const StagedFile& file : currentSnapshot)
+    {
+        bool found = false;
+
+        for (const string& path : allPaths)
+        {
+            if (path == file.path)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            allPaths.push_back(file.path);
+        }
+    }
+
+    // جمع‌آوری مسیرهای موجود در Target
+    for (const StagedFile& file : targetSnapshot)
+    {
+        bool found = false;
+
+        for (const string& path : allPaths)
+        {
+            if (path == file.path)
+            {
+                found = true;
+                break;
+            }
+        }
+
+        if (!found)
+        {
+            allPaths.push_back(file.path);
+        }
+    }
+
+    // مقایسه سه نسخه هر فایل
+    for (const string& path : allPaths)
+    {
+        const StagedFile* baseFile =
+            findFileInSnapshot(baseSnapshot, path);
+
+        const StagedFile* currentFile =
+            findFileInSnapshot(currentSnapshot, path);
+
+        const StagedFile* targetFile =
+            findFileInSnapshot(targetSnapshot, path);
+
+        bool currentChanged = false;
+        bool targetChanged = false;
+
+        // آیا Current نسبت به Base تغییر کرده؟
+        if (baseFile == nullptr)
+        {
+            currentChanged = (currentFile != nullptr);
+        }
+        else if (currentFile == nullptr)
+        {
+            currentChanged = true;
+        }
+        else
+        {
+            currentChanged =
+                !(baseFile->file == currentFile->file);
+        }
+
+        // آیا Target نسبت به Base تغییر کرده؟
+        if (baseFile == nullptr)
+        {
+            targetChanged = (targetFile != nullptr);
+        }
+        else if (targetFile == nullptr)
+        {
+            targetChanged = true;
+        }
+        else
+        {
+            targetChanged =!(baseFile->file == targetFile->file);
+        }
+
+        // هر دو شاخه بدون تغییر
+        if (!currentChanged && !targetChanged)
+        {
+            if (baseFile != nullptr)
+            {
+                mergedSnapshot.push_back(*baseFile);
+            }
+        }
+
+        // فقط Current تغییر کرده
+        else if (currentChanged && !targetChanged)
+        {
+            if (currentFile != nullptr)
+            {
+                mergedSnapshot.push_back(*currentFile);
+            }
+        }
+
+        // فقط Target تغییر کرده
+        else if (!currentChanged && targetChanged)
+        {
+            if (targetFile != nullptr)
+            {
+                mergedSnapshot.push_back(*targetFile);
+            }
+        }
+
+        // هر دو شاخه تغییر یکسان دارند
+        else if (currentFile == nullptr &&
+                 targetFile == nullptr)
+        {
+            // فایل در هر دو شاخه حذف شده است.
+        }
+        else if (currentFile != nullptr &&
+                 targetFile != nullptr &&
+                 currentFile->file == targetFile->file)
+        {
+            mergedSnapshot.push_back(*currentFile);
+        }
+
+        // تغییرات متناقض
+        else
+{
+    conflictPaths.push_back(path);
+}
+    }
+
+return conflictPaths.empty();
+}
+bool Repository::threeWayMerge(
+    const string& branchName,
+    FileSystem& fileSystem,
+    const string& message,
+    const string& timestamp)
+{
+    // Check repository
+    if (!initialized)
+    {
+        throw runtime_error(
+            "Repository is not initialized!");
+    }
+
+    // Check detached HEAD
+    if (detachedHead)
+    {
+        throw runtime_error(
+            "Cannot merge while HEAD is detached.");
+    }
+
+    // Check another merge
+    if (mergeInProgress)
+    {
+        throw runtime_error(
+            "Another merge is already in progress.");
+    }
+
+    // Check target branch
+    Branch* targetBranch =
+        getBranchByName(branchName);
+
+    if (targetBranch == nullptr)
+    {
+        throw runtime_error(
+            "Branch does not exist.");
+    }
+
+    if (branchName == currentBranch)
+    {
+        throw runtime_error(
+            "Cannot merge the current branch into itself.");
+    }
+
+    // Get commit IDs
+    int currentCommitId = getCurrentCommitId();
+    int targetCommitId = targetBranch->getCommitId();
+
+    if (currentCommitId == -1 ||
+        targetCommitId == -1)
+    {
+        throw runtime_error(
+            "Both branches must have commits.");
+    }
+
+    // Get current commit
+    const Commit* currentCommit =
+        getCommitById(currentCommitId);
+
+    const Commit* targetCommit =
+        getCommitById(targetCommitId);
+
+    if (currentCommit == nullptr ||
+        targetCommit == nullptr)
+    {
+        throw runtime_error(
+            "Branch commit does not exist.");
+    }
+
+    // Get current snapshot
+    vector<StagedFile> currentSnapshot =
+        currentCommit->getSnapshot();
+
+    // Check working directory
+    vector<StagedFile> workingFiles =
+        fileSystem.getAllFilesFromRoot();
+
+    if (workingFiles.size() != currentSnapshot.size())
+    {
+        throw runtime_error(
+            "You have uncommitted changes in working directory.");
+    }
+
+    for (const StagedFile& file : workingFiles)
+    {
+        const StagedFile* committedFile =
+            findFileInSnapshot(currentSnapshot, file.path);
+
+        if (committedFile == nullptr ||
+            !(committedFile->file == file.file))
+        {
+            throw runtime_error(
+                "You have uncommitted changes in working directory.");
+        }
+    }
+
+    // Check staging area
+    vector<StagedFile> stagedFiles =
+        stagingArea.getStagedFiles();
+
+    if (stagedFiles.size() != currentSnapshot.size() ||
+        !stagingArea.getDeletedPaths().empty())
+    {
+        throw runtime_error(
+            "You have staged changes. Commit or reset them first.");
+    }
+
+    for (const StagedFile& file : stagedFiles)
+    {
+        const StagedFile* committedFile =
+            findFileInSnapshot(currentSnapshot, file.path);
+
+        if (committedFile == nullptr ||
+            !(committedFile->file == file.file))
+        {
+            throw runtime_error(
+                "You have staged changes. Commit or reset them first.");
+        }
+    }
+
+    // Find common ancestor
+    int mergeBaseId =
+        findMergeBase(currentCommitId, targetCommitId);
+
+    if (mergeBaseId == -1)
+    {
+        throw runtime_error(
+            "No common ancestor found.");
+    }
+
+    // Get base commit
+    const Commit* baseCommit =
+        getCommitById(mergeBaseId);
+
+    if (baseCommit == nullptr)
+    {
+        throw runtime_error(
+            "Base commit does not exist.");
+    }
+
+    // Get snapshots
+    vector<StagedFile> baseSnapshot =
+        baseCommit->getSnapshot();
+
+    vector<StagedFile> targetSnapshot =
+        targetCommit->getSnapshot();
+
+    // Create merged snapshot
+    vector<StagedFile> mergedSnapshot;
+
+    vector<string> detectedConflicts;
+
+    bool mergeSuccessful = buildMergedSnapshot(
+        baseSnapshot,
+        currentSnapshot,
+        targetSnapshot,
+        mergedSnapshot,
+        detectedConflicts
+    );
+
+    // Handle conflicts
+    if (!mergeSuccessful)
+    {
+        mergeInProgress = true;
+
+        mergeTargetCommitId = targetCommitId;
+        mergeMessage = message;
+
+        mergeBaseSnapshot = baseSnapshot;
+        mergeCurrentSnapshot = currentSnapshot;
+        mergeTargetSnapshot = targetSnapshot;
+
+        pendingMergeSnapshot = mergedSnapshot;
+
+        conflictPaths = detectedConflicts;
+
+        cout << "Merge conflicts detected!" << endl;
+
+        for (const string& path : conflictPaths)
+        {
+            cout << "Conflict in file: "
+                 << path << endl;
+        }
+
+        return false;
+    }
+
+    // Restore merged snapshot
+    fileSystem.restoreSnapshot(
+        currentSnapshot,
+        mergedSnapshot
+    );
+
+    // Create merge commit
+    createMergeCommit(
+        currentCommitId,
+        targetCommitId,
+        message,
+        "",
+        timestamp,
+        mergedSnapshot
+    );
+
+    cout << "Three-way merge completed successfully."
+         << endl;
+
+    return true;
+}
+bool Repository::hasMergeConflict() const
+{
+    return !conflictPaths.empty();
+}
+bool Repository::resolveMergeConflict(
+    const string& path,
+    const string& choice,
+    FileSystem& fileSystem)
+{
+    if (!mergeInProgress)
+    {
+        throw runtime_error(
+            "No merge is currently in progress.");
+    }
+
+    bool foundConflict = false;
+
+    for (const string& conflictPath : conflictPaths)
+    {
+        if (conflictPath == path)
+        {
+            foundConflict = true;
+            break;
+        }
+    }
+
+    if (!foundConflict)
+    {
+        throw runtime_error(
+            "This file has no merge conflict.");
+    }
+
+    if (choice != "ours" && choice != "theirs")
+    {
+        throw runtime_error(
+            "Choice must be ours or theirs.");
+    }
+
+    const vector<StagedFile>& selectedSnapshot =
+        (choice == "ours")
+            ? mergeCurrentSnapshot
+            : mergeTargetSnapshot;
+
+    const StagedFile* selectedFile =
+        findFileInSnapshot(selectedSnapshot, path);
+
+    const StagedFile* currentFile =
+        findFileInSnapshot(pendingMergeSnapshot, path);
+
+    if (currentFile != nullptr)
+    {
+        for (int i = 0; i < (int)pendingMergeSnapshot.size(); i++)
+        {
+            if (pendingMergeSnapshot[i].path == path)
+            {
+                pendingMergeSnapshot.erase(
+                    pendingMergeSnapshot.begin() + i);
+                break;
+            }
+        }
+    }
+
+    if (selectedFile != nullptr)
+    {
+        pendingMergeSnapshot.push_back(*selectedFile);
+    }
+
+    for (int i = 0; i < (int)conflictPaths.size(); i++)
+    {
+        if (conflictPaths[i] == path)
+        {
+            conflictPaths.erase(conflictPaths.begin() + i);
+            break;
+        }
+    }
+
+    return true;
+}
+bool Repository::continueMerge(
+    const string& timestamp,
+    FileSystem& fileSystem)
+{
+    // بررسی اینکه آیا عملیات Merge در حال انجام است
+    if (!mergeInProgress)
+    {
+        throw runtime_error(
+            "No merge is currently in progress.");
+    }
+
+    // بررسی اینکه تمام تعارض‌ها حل شده‌اند
+    if (!conflictPaths.empty())
+    {
+        throw runtime_error(
+            "You must resolve all merge conflicts first.");
+    }
+
+    // هنگام Detached HEAD اجازه ادامه Merge نداریم
+    if (detachedHead)
+    {
+        throw runtime_error(
+            "Cannot continue merge while HEAD is detached.");
+    }
+
+    // دریافت شناسه Commit فعلی
+    int currentCommitId = getCurrentCommitId();
+
+    if (currentCommitId == -1)
+    {
+        throw runtime_error(
+            "Current branch has no commit.");
+    }
+
+    // بررسی وجود شاخه فعلی
+    Branch* current = getBranchByName(currentBranch);
+
+    if (current == nullptr)
+    {
+        throw runtime_error(
+            "Current branch does not exist.");
+    }
+
+    // بررسی اینکه شاخه در طول Merge تغییر نکرده باشد
+    if (current->getCommitId() != currentCommitId)
+    {
+        throw runtime_error(
+            "Current branch has changed during merge.");
+    }
+
+    // دریافت اطلاعات Commit فعلی و شاخه مقصد
+    const Commit* currentCommit =
+        getCommitById(currentCommitId);
+
+    const Commit* targetCommit =
+        getCommitById(mergeTargetCommitId);
+
+    if (currentCommit == nullptr ||
+        targetCommit == nullptr)
+    {
+        throw runtime_error(
+            "Merge commit information is invalid.");
+    }
+
+    // بررسی فایل‌های Workspace
+    vector<StagedFile> workingFiles =
+        fileSystem.getAllFilesFromRoot();
+
+    if (workingFiles.size() != mergeCurrentSnapshot.size())
+    {
+        throw runtime_error(
+            "Working directory changed during merge.");
+    }
+
+    for (const StagedFile& file : workingFiles)
+    {
+        const StagedFile* oldFile =
+            findFileInSnapshot(
+                mergeCurrentSnapshot,
+                file.path
+            );
+
+        if (oldFile == nullptr ||
+            !(oldFile->file == file.file))
+        {
+            throw runtime_error(
+                "Working directory changed during merge.");
+        }
+    }
+
+    // بررسی Staging Area
+    vector<StagedFile> stagedFiles =
+        stagingArea.getStagedFiles();
+
+    if (stagedFiles.size() != mergeCurrentSnapshot.size() ||
+        !stagingArea.getDeletedPaths().empty())
+    {
+        throw runtime_error(
+            "Staging area changed during merge.");
+    }
+
+    for (const StagedFile& file : stagedFiles)
+    {
+        const StagedFile* oldFile =
+            findFileInSnapshot(
+                mergeCurrentSnapshot,
+                file.path
+            );
+
+        if (oldFile == nullptr ||
+            !(oldFile->file == file.file))
+        {
+            throw runtime_error(
+                "Staging area changed during merge.");
+        }
+    }
+
+    // اعمال Snapshot نهایی روی Workspace
+    fileSystem.restoreSnapshot(
+        mergeCurrentSnapshot,
+        pendingMergeSnapshot
+    );
+
+    // ساخت Merge Commit با دو والد
+    createMergeCommit(
+        currentCommitId,
+        mergeTargetCommitId,
+        mergeMessage,
+        "",
+        timestamp,
+        pendingMergeSnapshot
+    );
+
+    // پایان عملیات Merge
+    mergeInProgress = false;
+    mergeTargetCommitId = -1;
+    mergeMessage = "";
+
+    // پاک کردن اطلاعات موقت Merge
+    mergeBaseSnapshot.clear();
+    mergeCurrentSnapshot.clear();
+    mergeTargetSnapshot.clear();
+    pendingMergeSnapshot.clear();
+    conflictPaths.clear();
+
+    return true;
 }

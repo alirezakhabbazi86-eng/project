@@ -298,14 +298,11 @@ int main()
                     // git diff
                     else if (gitCommand == "diff")
                     {
-                        // نسخه پایه: آخرین Snapshot کامیت
                         vector<StagedFile> stagingFiles = snapshot;
 
-                        // دریافت فایل‌های Staging Area
                         vector<StagedFile> stagedFiles =
                             repo.getStagingArea().getStagedFiles();
 
-                        // اعمال تغییرات Staging روی نسخه پایه
                         for (const StagedFile& staged : stagedFiles)
                         {
                             bool found = false;
@@ -324,7 +321,6 @@ int main()
                                 stagingFiles.push_back(staged);
                         }
 
-                        // اعمال حذف‌های ثبت‌شده در Staging Area
                         const vector<string>& deletedPaths =
                             repo.getStagingArea().getDeletedPaths();
 
@@ -343,13 +339,11 @@ int main()
                             }
                         }
 
-                        // دریافت فایل‌های فعلی Workspace
                         vector<StagedFile> currentFiles =
                             fileSystem.getAllFilesFromRoot();
 
                         bool hasDifference = false;
 
-                        // مقایسه فایل‌های Staging با Workspace
                         for (const StagedFile& staged : stagingFiles)
                         {
                             const StagedFile* current =
@@ -358,7 +352,6 @@ int main()
                                     staged.path
                                 );
 
-                            // فایل از Workspace حذف شده است
                             if (current == nullptr)
                             {
                                 cout << "--- "
@@ -380,7 +373,6 @@ int main()
                                 vector<string> newLines =
                                     current->file.getContent();
 
-                                // محتوای فایل تغییر کرده است
                                 if (oldLines != newLines)
                                 {
                                     cout << "Diff: "
@@ -396,7 +388,6 @@ int main()
                             }
                         }
 
-                        // بررسی فایل‌های جدید Workspace
                         for (const StagedFile& current : currentFiles)
                         {
                             const StagedFile* staged =
@@ -405,7 +396,6 @@ int main()
                                     current.path
                                 );
 
-                            // فایل در Staging وجود ندارد
                             if (staged == nullptr)
                             {
                                 cout << "+++ "
@@ -448,9 +438,13 @@ int main()
                     // git commit
                     else if (gitCommand == "commit")
                     {
-                        const string prefix = "-m ";
+                        if (repo.hasMergeConflict())
+                        {
+                            throw runtime_error(
+                                "Resolve merge conflicts first.");
+                        }
 
-                        if (gitArguments.find(prefix) != 0)
+                        if (gitArguments.find("-m ") != 0)
                         {
                             cout << "Usage: git commit -m \"message\""
                                  << endl;
@@ -497,6 +491,12 @@ int main()
                         }
                         else if (gitArguments.find("-d ") == 0)
                         {
+                            if (repo.hasMergeConflict())
+                            {
+                                throw runtime_error(
+                                    "Cannot delete a branch during merge.");
+                            }
+
                             string branchName =
                                 trim(gitArguments.substr(3));
 
@@ -530,22 +530,18 @@ int main()
                                 "Checkout target cannot be empty!");
                         }
 
-                        // ذخیره وضعیت قبل از checkout
                         vector<StagedFile> previousSnapshot =
                             getLastSnapshot(repo);
 
-                        // تغییر HEAD یا شاخه
                         if (!repo.checkout(gitArguments))
                         {
                             throw runtime_error(
                                 "Branch or commit not found!");
                         }
 
-                        // دریافت Snapshot مقصد
                         vector<StagedFile> targetSnapshot =
                             getLastSnapshot(repo);
 
-                        // بازگردانی فایل‌های Workspace
                         fileSystem.restoreSnapshot(
                             previousSnapshot,
                             targetSnapshot
@@ -563,49 +559,131 @@ int main()
                                  << repo.getCurrentBranch()
                                  << "'." << endl;
                         }
-                    }      
-
-                  // git merge
-                 else if (gitCommand == "merge")
-                  {
-                if (gitArguments.empty())
-                    {
-                    throw runtime_error("Merge branch name cannot be empty!");
-                  }
-
-                   // ذخیره شناسه کامیت قبل از Merge
-                   int previousCommitId = repo.getCurrentCommitId();
-
-                        // اجرای Fast-forward Merge
-                     bool merged = repo.fastForwardMerge(
-                      gitArguments,
-                      fileSystem
-                     );
-
-                   int newCommitId = repo.getCurrentCommitId();
-
-                      if (merged)
-                     {
-                        if (previousCommitId == newCommitId)
-                       {
-                       cout << "Already up to date." << endl;
-                           }
-                    else
-                  {
-                  cout << "Fast-forward merge completed successfully." << endl;
-                       }
-                      }
-                     else
-                      {
-                    cout << "Fast-forward is not possible." << endl;
-                   cout << "Three-way merge is not implemented yet." << endl;
-                     }
                     }
 
+                    // git merge
+                    else if (gitCommand == "merge")
+                    {
+                        if (gitArguments.empty())
+                        {
+                            throw runtime_error(
+                                "Merge argument cannot be empty!");
+                        }
+
+                        // انتخاب نسخه شاخه فعلی
+                        else if (gitArguments.compare(0, 7, "--ours ") == 0)
+                        {
+                            string path =
+                                trim(gitArguments.substr(7));
+
+                            if (path.empty())
+                            {
+                                throw runtime_error(
+                                    "File path cannot be empty!");
+                            }
+
+                            repo.resolveMergeConflict(
+                                path,
+                                "ours",
+                                fileSystem
+                            );
+
+                            cout << "Conflict resolved using ours: "
+                                 << path << endl;
+                        }
+
+                        // انتخاب نسخه شاخه مقصد
+                        else if (gitArguments.compare(0, 9, "--theirs ") == 0)
+                        {
+                            string path =
+                                trim(gitArguments.substr(9));
+
+                            if (path.empty())
+                            {
+                                throw runtime_error(
+                                    "File path cannot be empty!");
+                            }
+
+                            repo.resolveMergeConflict(
+                                path,
+                                "theirs",
+                                fileSystem
+                            );
+
+                            cout << "Conflict resolved using theirs: "
+                                 << path << endl;
+                        }
+
+                        // ادامه Merge
+                        else if (gitArguments == "--continue")
+                        {
+                            bool completed = repo.continueMerge(
+                                getCurrentTime(),
+                                fileSystem
+                            );
+
+                            if (completed)
+                            {
+                                cout << "Merge completed successfully."
+                                     << endl;
+                            }
+                        }
+
+                        // Merge معمولی
+                        else
+                        {
+                            int previousCommitId =
+                                repo.getCurrentCommitId();
+
+                            bool merged = repo.fastForwardMerge(
+                                gitArguments,
+                                fileSystem
+                            );
+
+                            int newCommitId =
+                                repo.getCurrentCommitId();
+
+                            if (merged)
+                            {
+                                if (previousCommitId == newCommitId)
+                                {
+                                    cout << "Already up to date."
+                                         << endl;
+                                }
+                                else
+                                {
+                                    cout << "Fast-forward merge completed successfully."
+                                         << endl;
+                                }
+                            }
+                            else
+                            {
+                                cout << "Fast-forward is not possible."
+                                     << endl;
+
+                                string mergeMessage =
+                                    "Merge branch '" + gitArguments + "'";
+
+                                bool threeWayMerged =
+                                    repo.threeWayMerge(
+                                        gitArguments,
+                                        fileSystem,
+                                        mergeMessage,
+                                        getCurrentTime()
+                                    );
+
+                                if (threeWayMerged)
+                                {
+                                    cout << "Merge completed successfully."
+                                         << endl;
+                                }
+                            }
+                        }
+                    }
 
                     else
                     {
-                        cout << "Unknown git command." << endl;
+                        cout << "Unknown Git command." << endl;
                     }
                 }
             }

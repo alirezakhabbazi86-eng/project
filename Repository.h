@@ -42,6 +42,32 @@ int findMergeBase(
 ) const;
     bool detachedHead;
 int detachedCommitId;
+// Merge Conflict Management
+bool mergeInProgress;
+
+int mergeTargetCommitId;
+
+string mergeMessage;
+
+vector<StagedFile> mergeBaseSnapshot;
+vector<StagedFile> mergeCurrentSnapshot;
+vector<StagedFile> mergeTargetSnapshot;
+
+vector<StagedFile> pendingMergeSnapshot;
+
+vector<string> conflictPaths;
+
+const StagedFile* findFileInSnapshot(
+    const vector<StagedFile>& snapshot,
+    const string& path
+) const;
+bool buildMergedSnapshot(
+    const vector<StagedFile>& baseSnapshot,
+    const vector<StagedFile>& currentSnapshot,
+    const vector<StagedFile>& targetSnapshot,
+    vector<StagedFile>& mergedSnapshot,
+    vector<string>& conflictPaths
+) const;
 
 public:
     Repository();
@@ -96,7 +122,12 @@ bool deleteBranch(const string& name);
 
     //fastforward
    bool fastForwardMerge(const string& branchName,FileSystem& fileSystem); 
-
+bool threeWayMerge(
+    const string& branchName,
+    FileSystem& fileSystem,
+    const string& message,
+    const string& timestamp
+);
    Commit createMergeCommit(
     int parentId,
     int secondParentId,
@@ -104,6 +135,20 @@ bool deleteBranch(const string& name);
     const string& author,
     const string& timestamp,
     const vector<StagedFile>& snapshot
+);
+
+
+bool hasMergeConflict() const;
+
+bool resolveMergeConflict(
+    const string& path,
+    const string& choice,
+    FileSystem& fileSystem
+);
+
+bool continueMerge(
+    const string& timestamp,
+    FileSystem& fileSystem
 );
 };
 
