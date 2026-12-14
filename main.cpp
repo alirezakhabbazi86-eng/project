@@ -563,7 +563,45 @@ int main()
                                  << repo.getCurrentBranch()
                                  << "'." << endl;
                         }
+                    }      
+
+                  // git merge
+                 else if (gitCommand == "merge")
+                  {
+                if (gitArguments.empty())
+                    {
+                    throw runtime_error("Merge branch name cannot be empty!");
+                  }
+
+                   // ذخیره شناسه کامیت قبل از Merge
+                   int previousCommitId = repo.getCurrentCommitId();
+
+                        // اجرای Fast-forward Merge
+                     bool merged = repo.fastForwardMerge(
+                      gitArguments,
+                      fileSystem
+                     );
+
+                   int newCommitId = repo.getCurrentCommitId();
+
+                      if (merged)
+                     {
+                        if (previousCommitId == newCommitId)
+                       {
+                       cout << "Already up to date." << endl;
+                           }
+                    else
+                  {
+                  cout << "Fast-forward merge completed successfully." << endl;
+                       }
+                      }
+                     else
+                      {
+                    cout << "Fast-forward is not possible." << endl;
+                   cout << "Three-way merge is not implemented yet." << endl;
+                     }
                     }
+
 
                     else
                     {
